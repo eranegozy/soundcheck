@@ -12,20 +12,73 @@ pip install -r requirements.txt
 
 ## Google Cloud setup
 
-1. Create a GCP project (or use an existing one).
-2. Enable **Google Drive API** and **Google Sheets API**.
-3. Create a **service account** for the app.
-4. Create a separate Drive folder for **images**.
-5. Share the images folder with the service account as **Viewer** or Editor.
-6. Create a Google Sheet with two tabs:
+### Account and permissions
+
+We deploy using Google Cloud Run. There are a bunch of services and permissions that must be set up:
+
+1. Create a GCP project (or use an existing one). Log in to the Google Cloud Console. We'll do a bunch of set up from there.
+
+2. If you were already using gcloud with a different account, revoke that:
+
+```bash
+gcloud auth application-default revoke
+```
+
+3. Log in again using the right google user:
+```bash
+gcloud auth login
+```
+
+4. Set the default project:
+```bash
+gcloud config set project PROJECT_ID
+```
+
+5. Enable the **Google Run** service:
+```bash
+gcloud services enable run.googleapis.com
+```
+
+6. Set the default region to **us-east1**
+```bash
+gcloud config set run/region us-east1
+```
+
+6. Do an initial deploy. This will fail, but in the process will set up a bunch of additional services you need (including creating a new service account).
+
+```bash
+gcloud run deploy soundcheck --source . --allow-unauthenticated
+```
+
+7. Enable **Google Drive API** and **Google Sheets API**. You can do this in the Console (choose APIs and Services) -> API Library, and then add these two.
+
+8. Grant these permissions to the Service Account, to allow for command-line builds, uploads, and deploys. In the Console, go to IAM. Edit the Principal named `nnnnnnnnnnn-compute@developer.gserviceaccount.com`. Add the following roles:
+- Artifact Registry WRiter
+- Logs Writer
+- Storage Admin
+
+9. Now run Step 6 again, and hopefully the build will succeed.
+
+### Google Drive Setup
+
+1. Create a Google Sheet with two tabs:
    - **Inventory** — same columns as [`data.example/inventory.csv`](data.example/inventory.csv)
    - **Transactions** — header row with columns listed below (can start empty except for the header)
-7. Share the spreadsheet with the service account as **Editor** (required for appending transactions).
-8. Upload images from [`data.example/images/`](data.example/images/) into the images folder.
+2. Share the spreadsheet with the service account as **Editor**.
+3. Create a separate Google Drive folder for **images**.
+4. Share the images folder with the service account as **Viewer**.
+5. Upload images from [`data.example/images/`](data.example/images/) into the images folder.
+
+### Environment Variables
+
+1. In the Google Console, go to Cloud Run. The soundcheck app should be listed. Click on it.
+2. Under Edit Container, click the "Variables & Secrets" Tab.
+3. Add the environment variables described below.
+4. Click Deploy.
 
 ### Authentication (Application Default Credentials)
 
-The app uses [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials) — not service account JSON keys.
+The app uses [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials) for authentication.
 
 **Local development:** impersonate the service account. You must request Drive and Sheets scopes explicitly — the default ADC login does not include them:
 
