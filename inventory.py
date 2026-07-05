@@ -1,5 +1,7 @@
 """Inventory parsing and validation."""
 
+from storage.gcs import public_image_url
+
 COLUMNS = (
     "item_id",
     "brand",
@@ -117,12 +119,22 @@ def parse_inventory_rows(values: list[list[str]]) -> list[dict]:
                 "components": parse_components(row["components"]),
                 "image": image,
                 "display_name": display_name(brand, model, number),
-                "image_url": f"/images/{image}",
             }
         )
 
     _validate_uniqueness(item_id_lines, identity_lines)
     return items
+
+
+def apply_image_urls(
+    items: list[dict],
+    images_base_url: str,
+    images_version: str,
+) -> None:
+    for item in items:
+        item["image_url"] = public_image_url(
+            images_base_url, item["image"], images_version
+        )
 
 
 def get_item(items: list[dict], item_id: str) -> dict | None:

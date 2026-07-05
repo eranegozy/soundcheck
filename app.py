@@ -3,7 +3,6 @@ from datetime import date
 
 from flask import (
     Flask,
-    Response,
     abort,
     flash,
     redirect,
@@ -314,7 +313,7 @@ def cancel_reservation(item_id: str):
 def admin_refresh_inventory():
     try:
         repo.refresh_inventory()
-        flash("Inventory and transactions refreshed from Google Sheet.", "success")
+        flash("Inventory, transactions, and images refreshed.", "success")
     except (InventoryError, StorageError) as e:
         flash(str(e), "error")
 
@@ -342,19 +341,6 @@ def admin_print_qr():
         error=None,
         public_base_url=_public_base_url(),
     )
-
-
-@app.route("/images/<path:filename>")
-def serve_image(filename: str):
-    if ".." in filename or filename.startswith("/"):
-        abort(404)
-
-    try:
-        data, mime_type = repo.get_image_bytes(filename)
-    except StorageError:
-        abort(404)
-
-    return Response(data, mimetype=mime_type)
 
 
 if __name__ == "__main__":

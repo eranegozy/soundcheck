@@ -1,8 +1,147 @@
 # Soundcheck Inventory
 
-Equipment inventory and loans backed by Google Sheets (inventory and transactions) and Google Drive (images).
+Equipment inventory and loans backed by Google Sheets (inventory and transactions), Google Drive (image uploads), and Google Cloud Storage (image serving).
 
-## Setup (conda)
+## Google Cloud setup
+
+Do these steps once when standing up a new project. Order matters.
+
+### 1. Project and gcloud
+
+Create a GCP project in the Console, then:
+
+```bash
+gcloud auth login
+gcloud config set project PROJECT_ID
+gcloud config set run/region us-east1
+```
+
+If switching from another account or project, revoke old Application Default Credentials first:
+
+```bash
+gcloud auth application-default revoke
+```
+
+### 2. Enable APIs
+
+```bash
+gcloud services enable run.googleapis.com storage.googleapis.com
+```
+
+In Console → **APIs & Services → Library**, also enable **Google Drive API** and **Google Sheets API**.
+
+### 3. Create the spreadsheet, images folder, and GCS bucket
+
+1. Create a Google Sheet with two tabs:
+   - **Inventory** — columns listed in [Inventory columns](#inventory-columns). See [`data.example/inventory.csv`](data.example/inventory.csv) for a template.
+   - **Transactions** — header row from [Transactions tab](#transactions-tab) (data rows can be empty at first).
+
+2. Create a Drive folder for **images** and upload the image files referenced by the inventory sheet (see [`data.example/images/`](data.example/images/)).
+
+3. Create a **Cloud Storage bucket** for serving images (e.g. `soundcheck-images-PROJECT_ID`):
+   - Region: same as Cloud Run (e.g. `us-east1`)
+   - Enable **Uniform bucket-level access**
+   - Grant **Public access** — add principal `allUsers` with role **Storage Object Viewer** (images are public URLs in the UI)
+
+Note the spreadsheet ID, images folder ID, and bucket name.
+
+### 4. Deploy to Cloud Run
+
+First deploy may fail on the build step; it still creates resources (including the default compute service account):
+
+```bash
+gcloud run deploy soundcheck --source . --allow-unauthenticated
+```
+
+Grant the compute service account build permissions (IAM → edit `PROJECT_NUMBER-compute@developer.gserviceaccount.com`):
+
+- Artifact Registry Writer
+- Logs Writer
+- Storage Admin
+
+Redeploy:
+
+```bash
+gcloud run deploy soundcheck --source . --allow-unauthenticated
+```
+
+**Public access** — use `--allow-unauthenticated` on every deploy if the site should be open to browsers. If users see `Forbidden` / “request was not authenticated”, enable **Allow unauthenticated invocations** under Cloud Run → soundcheck → Security, or:
+
+```bash
+gcloud run services add-iam-policy-binding soundcheck \
+  --member=allUsers \
+  --role=roles/run.invoker
+```
+
+(Org policies may block `allUsers`; ask an admin if the binding fails.)
+
+### 5. Share data with the service account
+
+The app reads Sheets and Drive as the Cloud Run **service account**, not your user account.
+
+Find that email:
+
+```bash
+gcloud run services describe soundcheck \
+  --format='value(spec.template.spec.serviceAccountName)'
+```
+
+If empty, the default is `PROJECT_NUMBER-compute@developer.gserviceaccount.com` (IAM → Service Accounts).
+
+Share the spreadsheet as **Editor** and the images folder as **Viewer** with that email.
+
+Grant the service account **Storage Object Admin** on the images bucket (bucket → Permissions → Grant access, or):
+
+```bash
+gcloud storage buckets add-iam-policy-binding gs://BUCKET_NAME \
+  --member="serviceAccount:SERVICE_ACCOUNT_EMAIL" \
+  --role="roles/storage.objectAdmin"
+```
+
+### 6. Cloud Run environment variables
+
+Console → Cloud Run → soundcheck → **Edit & deploy new revision → Variables & Secrets**:
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `GOOGLE_DRIVE_IMAGES_FOLDER_ID` | yes | Drive folder ID for image uploads |
+| `GCS_IMAGES_BUCKET` | yes | GCS bucket name for serving images |
+| `GOOGLE_SHEET_ID` | yes | Spreadsheet ID |
+| `GOOGLE_SHEET_RANGE` | no | Default `Inventory!A:J` |
+| `GOOGLE_TRANSACTIONS_RANGE` | no | Default `Transactions!A:K` |
+| `GCS_IMAGES_BASE_URL` | no | Custom base URL for images (e.g. Cloud CDN); default `https://storage.googleapis.com/{bucket}` |
+| `PUBLIC_BASE_URL` | no | Cloud Run URL or custom domain (for QR codes) |
+| `SECRET_KEY` | no | Flask session secret (recommended in production) |
+
+Set `PUBLIC_BASE_URL` to the service URL from:
+
+```bash
+gcloud run services describe soundcheck --format='value(status.url)'
+```
+
+Cloud Run uses Application Default Credentials automatically at runtime; no JSON keys.
+
+### 7. Local development access (optional)
+
+To run the app on your machine, impersonate the same service account. An admin must grant **your** Google user **Service Account Token Creator** on that service account (service account → Permissions → Grant access, or):
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding SERVICE_ACCOUNT_EMAIL \
+  --member="user:YOUR_EMAIL@example.com" \
+  --role="roles/iam.serviceAccountTokenCreator"
+```
+
+Without this, `gcloud auth application-default login --impersonate-service-account=...` fails with `Permission 'iam.serviceAccounts.getAccessToken' denied`.
+
+This is separate from step 5: sharing gives the service account access to data; Token Creator lets you act as that account locally.
+
+---
+
+## Run locally
+
+Complete [Google Cloud setup](#google-cloud-setup) first.
+
+### Install
 
 ```bash
 conda create -n soundcheck python=3.14
@@ -10,124 +149,39 @@ conda activate soundcheck
 pip install -r requirements.txt
 ```
 
-## Google Cloud setup
+### Environment variables
 
-### Account and permissions
+Set the same IDs as on Cloud Run:
 
-We deploy using Google Cloud Run. There are a bunch of services and permissions that must be set up:
+```bash
+export GOOGLE_DRIVE_IMAGES_FOLDER_ID=your-images-folder-id
+export GCS_IMAGES_BUCKET=your-images-bucket-name
+export GOOGLE_SHEET_ID=your-spreadsheet-id
+export GOOGLE_SHEET_RANGE='Inventory!A:J'
+export GOOGLE_TRANSACTIONS_RANGE='Transactions!A:K'
+```
 
-1. Create a GCP project (or use an existing one). Log in to the Google Cloud Console. We'll do a bunch of set up from there.
+Optional: put exports in a local `localenv.sh` (not committed) and `source localenv.sh` before running.
 
-2. If you were already using gcloud with a different account, revoke that:
+### Authenticate
+
+Use the Google account that was granted Token Creator in [step 7](#7-local-development-access-optional):
+
+```bash
+gcloud auth application-default login \
+  --impersonate-service-account=SERVICE_ACCOUNT_EMAIL \
+  --scopes=https://www.googleapis.com/auth/drive,https://www.googleapis.com/auth/spreadsheets
+```
+
+If scopes or account are wrong, revoke and retry:
 
 ```bash
 gcloud auth application-default revoke
 ```
 
-3. Log in again using the right google user:
-```bash
-gcloud auth login
-```
+A `403` with `ACCESS_TOKEN_SCOPE_INSUFFICIENT` means re-run the login command with the scopes above.
 
-4. Set the default project:
-```bash
-gcloud config set project PROJECT_ID
-```
-
-5. Enable the **Google Run** service:
-```bash
-gcloud services enable run.googleapis.com
-```
-
-6. Set the default region to **us-east1**
-```bash
-gcloud config set run/region us-east1
-```
-
-6. Do an initial deploy. This will fail, but in the process will set up a bunch of additional services you need (including creating a new service account).
-
-```bash
-gcloud run deploy soundcheck --source . --allow-unauthenticated
-```
-
-7. Enable **Google Drive API** and **Google Sheets API**. You can do this in the Console (choose APIs and Services) -> API Library, and then add these two.
-
-8. Grant these permissions to the Service Account, to allow for command-line builds, uploads, and deploys. In the Console, go to IAM. Edit the Principal named `nnnnnnnnnnn-compute@developer.gserviceaccount.com`. Add the following roles:
-- Artifact Registry WRiter
-- Logs Writer
-- Storage Admin
-
-9. Now run Step 6 again, and hopefully the build will succeed.
-
-### Google Drive Setup
-
-1. Create a Google Sheet with two tabs:
-   - **Inventory** — same columns as [`data.example/inventory.csv`](data.example/inventory.csv)
-   - **Transactions** — header row with columns listed below (can start empty except for the header)
-2. Share the spreadsheet with the service account as **Editor**.
-3. Create a separate Google Drive folder for **images**.
-4. Share the images folder with the service account as **Viewer**.
-5. Upload images from [`data.example/images/`](data.example/images/) into the images folder.
-
-### Environment Variables
-
-1. In the Google Console, go to Cloud Run. The soundcheck app should be listed. Click on it.
-2. Under Edit Container, click the "Variables & Secrets" Tab.
-3. Add the environment variables described below.
-4. Click Deploy.
-
-### Authentication (Application Default Credentials)
-
-The app uses [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials) for authentication.
-
-**Local development:** impersonate the service account. You must request Drive and Sheets scopes explicitly — the default ADC login does not include them:
-
-```bash
-gcloud auth application-default login \
-  --impersonate-service-account=your-sa@your-project.iam.gserviceaccount.com \
-  --scopes=https://www.googleapis.com/auth/drive,https://www.googleapis.com/auth/spreadsheets
-```
-
-You need permission to impersonate the service account (typically `roles/iam.serviceAccountTokenCreator` on that service account). Drive and Sheet access still comes from sharing those resources with the **service account email**, not your user email.
-
-**Cloud Run:** assign the service account to the Cloud Run service. The runtime provides ADC automatically; no keys or extra auth commands.
-
-## Environment variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `GOOGLE_DRIVE_IMAGES_FOLDER_ID` | yes | Folder containing image files (My Drive OK; SA needs Viewer) |
-| `GOOGLE_SHEET_ID` | yes | Spreadsheet ID for inventory and transactions |
-| `GOOGLE_SHEET_RANGE` | no | Inventory tab range (default `Inventory!A:J`) |
-| `GOOGLE_TRANSACTIONS_RANGE` | no | Transactions tab range (default `Transactions!A:K`) |
-| `PUBLIC_BASE_URL` | no | Public URL for QR codes (see below) |
-| `SECRET_KEY` | no | Flask session secret (set in production) |
-
-Local example:
-
-```bash
-gcloud auth application-default login \
-  --impersonate-service-account=your-sa@your-project.iam.gserviceaccount.com \
-  --scopes=https://www.googleapis.com/auth/drive,https://www.googleapis.com/auth/spreadsheets
-
-export GOOGLE_DRIVE_IMAGES_FOLDER_ID=your-images-folder-id
-export GOOGLE_SHEET_ID=your-spreadsheet-id
-export GOOGLE_SHEET_RANGE='Inventory!A:J'
-export GOOGLE_TRANSACTIONS_RANGE='Transactions!A:K'
-export PUBLIC_BASE_URL=https://your-host.example.edu
-```
-
-### Cloud Run
-
-Assign the service account to the Cloud Run service and set `GOOGLE_DRIVE_IMAGES_FOLDER_ID`, `GOOGLE_SHEET_ID`, and optional `GOOGLE_SHEET_RANGE` / `GOOGLE_TRANSACTIONS_RANGE` as environment variables. No credential files or secrets are required for Google API auth.
-
-Deploy:
-
-```bash
-gcloud run deploy soundcheck --source . --region us-east1
-```
-
-## Run locally
+### Start the app
 
 ```bash
 conda activate soundcheck
@@ -136,9 +190,21 @@ flask --app app run --debug
 
 Open http://127.0.0.1:5000/
 
-The listing page filters and sorts inventory in the browser (search, category, location). Inventory, transactions, and images are cached in memory after the first load (one Sheets `batchGet` for both tabs).
+Inventory and transactions are cached after the first load. Images are served directly from GCS. After uploading or changing images in Drive, or editing the sheet externally, use **Admin → Refresh inventory** to sync images Drive → GCS and reload data.
 
-After editing the Google Sheet externally, use **Admin → Refresh inventory** on the inventory page to reload both tabs and clear cached images.
+---
+
+## Deploy updates
+
+After the initial setup, redeploy with:
+
+```bash
+gcloud run deploy soundcheck --source . --allow-unauthenticated
+```
+
+Keep `--allow-unauthenticated` if the service should remain publicly reachable.
+
+---
 
 ## Data layout
 
@@ -147,7 +213,9 @@ Google Sheet
   Inventory tab                  # inventory rows
   Transactions tab               # append-only log for all items
 Google Drive images folder/
-  {filename}                     # image files referenced by inventory
+  {filename}                     # image uploads (source of truth)
+GCS bucket/
+  {filename}                     # synced copies served to browsers
 
 data.example/                    # committed template for column layout
   inventory.csv
@@ -211,21 +279,15 @@ Timestamps use local wall time: `YYYY-MM-DD HH:MM:SS`. Dates use `YYYY-MM-DD`.
 
 Each transaction append writes **one row** via the Sheets API (`values.append`); the app does not rewrite the whole tab. Concurrent appends use per-item locks in the app (single-server).
 
-## Item operations
+## Using the app
 
-Open an item from the inventory list. Use the forms on the item page to check out, check in, change condition, reserve, or cancel a reservation. Each action appends a row to the Transactions tab.
+**Item operations** — Open an item from the inventory list to check out, check in, change condition, reserve, or cancel a reservation. Each action appends a row to the Transactions tab.
 
-## Admin
+**Admin** (inventory page → Admin menu):
 
-On the inventory page, open **Admin** for:
+- **Refresh inventory** — sync images from Drive to GCS, reload both sheet tabs, and update image URLs (use after external sheet or image changes)
+- **Print QR codes** — print 1.5″ × 1.5″ stickers (name, location, components, QR link). Items are listed newest-first.
 
-- **Refresh inventory** — reload both sheet tabs and clear cached images (use after external sheet or image changes)
-- **Print QR codes** — print 1.5″ × 1.5″ stickers for selected items
+**Adding items** — Add a row to the inventory tab and upload the image to the Drive folder, then **Admin → Refresh inventory**.
 
-Each sticker shows the item name, location, components, and a QR code linking to that item's detail page. Items are listed newest-first (reverse of sheet row order).
-
-Set `PUBLIC_BASE_URL` when deploying so QR codes point at your real host (e.g. `https://soundcheck.mit.edu`). If unset, the app uses the current request URL (fine for local dev).
-
-## Adding items
-
-Add a row to the inventory tab, then choose **Admin → Refresh inventory** on the inventory page.
+**Changing images** — Replace the file in the Drive folder (same filename is fine), then **Admin → Refresh inventory**. All image URLs share a `?v=` query param set to the refresh timestamp (stored in GCS as `_images-version`), so browsers fetch updated images after a refresh.

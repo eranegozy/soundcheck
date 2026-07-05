@@ -17,6 +17,9 @@ SCOPES = (
 
 DRIVE_API_RETRIES = 3
 
+GOOGLE_APPS_FOLDER = "application/vnd.google-apps.folder"
+GOOGLE_APPS_SHORTCUT = "application/vnd.google-apps.shortcut"
+
 
 class StorageError(Exception):
     """Raised when Google API operations fail."""
@@ -83,37 +86,6 @@ class GoogleStorage:
                     raise StorageError(f"Drive request failed: {exc}") from exc
         raise StorageError(f"Drive request failed: {last_exc}")
 
-    def _escape_query_value(self, value: str) -> str:
-        return value.replace("\\", "\\\\").replace("'", "\\'")
-
-    def _find_files(self, parent_id: str, name: str) -> list[dict]:
-        query = (
-            f"name='{self._escape_query_value(name)}' "
-            f"and '{parent_id}' in parents and trashed=false"
-        )
-        try:
-            request = (
-                self._drive_service()
-                .files()
-                .list(
-                    q=query,
-                    fields="files(id,name,mimeType)",
-                    pageSize=10,
-                    supportsAllDrives=True,
-                    includeItemsFromAllDrives=True,
-                    corpora="allDrives",
-                )
-            )
-            response = self._drive_execute(request)
-        except HttpError as exc:
-            raise StorageError(
-                self._http_error_message(
-                    exc,
-                    f"Drive list failed for {name!r} under folder {parent_id!r}",
-                )
-            ) from exc
-        return response.get("files", [])
-
     def _download_bytes(self, file_id: str) -> bytes:
         last_exc: Exception | None = None
         for attempt in range(DRIVE_API_RETRIES):
@@ -136,6 +108,61 @@ class GoogleStorage:
                 if attempt + 1 >= DRIVE_API_RETRIES:
                     raise StorageError(f"Drive download failed: {exc}") from exc
         raise StorageError(f"Drive download failed: {last_exc}")
+
+    def download_bytes(self, file_id: str) -> bytes:
+        return self._download_bytes(file_id)
+
+    def list_files_in_folder(self, folder_id: str) -> list[dict]:
+        files: list[dict] = []
+        page_token: str | None = None
+        query = f"'{folder_id}' in parents and trashed=false"
+
+        while True:
+            try:
+                request = (
+                    self._drive_service()
+                    .files()
+                    .list(
+                        q=query,
+                        fields=(
+                            "nextPageToken,"
+                            "files(id,name,modifiedTime,md5Checksum,mimeType)"
+                        ),
+                        pageSize=100,
+                        pageToken=page_token,
+                        supportsAllDrives=True,
+                        includeItemsFromAllDrives=True,
+                        corpora="allDrives",
+                    )
+                )
+                response = self._drive_execute(request)
+            except HttpError as exc:
+                raise StorageError(
+                    self._http_error_message(
+                        exc,
+                        f"Drive list failed for folder {folder_id!r}",
+                    )
+                ) from exc
+
+            for file_info in response.get("files", []):
+                mime_type = file_info.get("mimeType", "")
+                if mime_type in (GOOGLE_APPS_FOLDER, GOOGLE_APPS_SHORTCUT):
+                    continue
+                files.append(
+                    {
+                        "id": file_info["id"],
+                        "name": file_info["name"],
+                        "modifiedTime": file_info.get("modifiedTime", ""),
+                        "md5Checksum": file_info.get("md5Checksum", ""),
+                        "mimeType": mime_type,
+                    }
+                )
+
+            page_token = response.get("nextPageToken")
+            if not page_token:
+                break
+
+        return files
 
     def read_sheet_values(self, spreadsheet_id: str, range_name: str) -> list[list[str]]:
         try:
@@ -207,9 +234,3 @@ class GoogleStorage:
                     f"Sheets append failed for range {range_name!r}",
                 )
             ) from exc
-
-    def read_bytes_file(self, folder_id: str, filename: str) -> bytes:
-        files = self._find_files(folder_id, filename)
-        if not files:
-            raise StorageError(f"File not found in Drive: {filename!r}")
-        return self._download_bytes(files[0]["id"])
