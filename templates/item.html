@@ -2,8 +2,10 @@
 
 {% block title %}{{ item.display_name if item else "Item" }} — Soundcheck{% endblock %}
 
+{% block main_class %}site-main--wide{% endblock %}
+
 {% block content %}
-  <p class="back-link"><a href="{{ url_for('index') }}">← Back to inventory</a></p>
+  <p class="back-link"><a href="{{ url_for('index') }}" class="back-to-inventory" data-inventory-index="{{ url_for('index') }}">← Back to inventory</a></p>
 
   {% if error and not item %}
     <p class="message message-error">{{ error }}</p>
@@ -12,11 +14,7 @@
       <p class="message message-error">{{ error }}</p>
     {% endif %}
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}
-        <p class="message message-{{ category }}">{{ message }}</p>
-      {% endfor %}
-    {% endwith %}
+    {% include "_flash_messages.html" %}
 
     <article class="item-detail">
       <div class="item-hero">
@@ -368,4 +366,5 @@
     </article>
     <script src="{{ url_for('static', filename='item-forms.js') }}" defer></script>
   {% endif %}
+  <script src="{{ url_for('static', filename='inventory-return.js') }}" defer></script>
 {% endblock %}

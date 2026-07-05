@@ -191,10 +191,35 @@ body {
 }
 
 .message {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
   padding: 1rem;
   background: #fff;
   border-radius: 0.5rem;
   border: 1px solid #e2e8f0;
+}
+
+.message-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.message-dismiss {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  font-size: 1.25rem;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+.message-dismiss:hover {
+  opacity: 1;
 }
 
 .message-error {
@@ -438,7 +463,7 @@ body {
 
 .item-hero {
   display: grid;
-  grid-template-columns: minmax(12rem, 42%) 1fr;
+  grid-template-columns: minmax(12rem, 36%) 1fr;
   gap: 1.25rem;
   margin-bottom: 0.75rem;
   align-items: stretch;
@@ -518,6 +543,11 @@ body {
   background: #eff6ff;
 }
 
+.item-state-panel .btn-primary {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .item-state-panel-body {
   display: flex;
   flex-wrap: wrap;
@@ -590,7 +620,8 @@ body {
 
 .components-list {
   margin: 0;
-  padding-left: 1.25rem;
+  padding: 0;
+  list-style: none;
 }
 
 .item-section {
@@ -635,6 +666,22 @@ body {
 
 .reservation-details {
   min-width: 0;
+  white-space: nowrap;
+}
+
+.reservation-cancel-trigger {
+  white-space: nowrap;
+}
+
+@media (max-width: 36rem) {
+  .reservation-details,
+  .reservation-cancel-trigger {
+    white-space: normal;
+  }
+
+  .reservation-row {
+    flex-wrap: wrap;
+  }
 }
 
 .reservation-cancel-form {

@@ -13,8 +13,87 @@
 
   const allItems = JSON.parse(dataEl.textContent);
   const SORT_FIELDS = ["display_name", "category", "location"];
+  const RETURN_SEARCH_KEY = "inventoryReturnSearch";
   let sortField = "display_name";
   let sortDesc = false;
+
+  function getViewState() {
+    return {
+      q: searchEl.value.trim(),
+      category: categoryEl.value,
+      location: locationEl.value,
+      sortField,
+      sortDesc,
+    };
+  }
+
+  function applyViewState(state) {
+    searchEl.value = state.q || "";
+    if (
+      state.category &&
+      [...categoryEl.options].some((option) => option.value === state.category)
+    ) {
+      categoryEl.value = state.category;
+    }
+    if (
+      state.location &&
+      [...locationEl.options].some((option) => option.value === state.location)
+    ) {
+      locationEl.value = state.location;
+    }
+    if (SORT_FIELDS.includes(state.sortField)) {
+      sortField = state.sortField;
+    }
+    sortDesc = Boolean(state.sortDesc);
+  }
+
+  function stateToParams(state) {
+    const params = new URLSearchParams();
+    if (state.q) {
+      params.set("q", state.q);
+    }
+    if (state.category) {
+      params.set("category", state.category);
+    }
+    if (state.location) {
+      params.set("location", state.location);
+    }
+    if (state.sortField !== "display_name") {
+      params.set("sort", state.sortField);
+    }
+    if (state.sortDesc) {
+      params.set("desc", "1");
+    }
+    return params;
+  }
+
+  function paramsToState(params) {
+    return {
+      q: params.get("q") || "",
+      category: params.get("category") || "",
+      location: params.get("location") || "",
+      sortField: params.get("sort") || "display_name",
+      sortDesc: params.get("desc") === "1",
+    };
+  }
+
+  function syncUrl() {
+    const params = stateToParams(getViewState());
+    const search = params.toString();
+    const url = search ? `${location.pathname}?${search}` : location.pathname;
+    history.replaceState(null, "", url);
+  }
+
+  function saveReturnSearch() {
+    sessionStorage.setItem(RETURN_SEARCH_KEY, location.search);
+  }
+
+  function readInitialState() {
+    if (!location.search) {
+      return null;
+    }
+    return paramsToState(new URLSearchParams(location.search));
+  }
 
   function distinct(field) {
     return [...new Set(allItems.map((item) => item[field]))].sort((a, b) =>
@@ -118,11 +197,13 @@
     row.className = "inventory-row";
     row.tabIndex = 0;
     row.addEventListener("click", () => {
+      saveReturnSearch();
       window.location.href = item.item_url;
     });
     row.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
+        saveReturnSearch();
         window.location.href = item.item_url;
       }
     });
@@ -195,6 +276,7 @@
     }
     updateStatus(filtered.length, allItems.length);
     updateSortIndicators();
+    syncUrl();
   }
 
   function handleSortClick(field) {
@@ -209,6 +291,12 @@
 
   fillSelect(categoryEl, distinct("category"), "All");
   fillSelect(locationEl, distinct("location"), "All");
+
+  const initialState = readInitialState();
+  if (initialState) {
+    applyViewState(initialState);
+    sessionStorage.removeItem(RETURN_SEARCH_KEY);
+  }
 
   searchEl.addEventListener("input", render);
   categoryEl.addEventListener("change", render);
