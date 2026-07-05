@@ -111,6 +111,7 @@ Console → Cloud Run → soundcheck → **Edit & deploy new revision → Variab
 | `GOOGLE_TRANSACTIONS_RANGE` | no | Default `Transactions!A:K` |
 | `GCS_IMAGES_BASE_URL` | no | Custom base URL for images (e.g. Cloud CDN); default `https://storage.googleapis.com/{bucket}` |
 | `PUBLIC_BASE_URL` | no | Cloud Run URL or custom domain (for QR codes) |
+| `CONTACT_EMAIL` | no | Contact address shown in the footer; default `davisama@mit.edu` |
 | `SECRET_KEY` | no | Flask session secret (recommended in production) |
 
 Set `PUBLIC_BASE_URL` to the service URL from:
@@ -190,7 +191,7 @@ flask --app app run --debug
 
 Open http://127.0.0.1:5000/
 
-Inventory and transactions are cached after the first load. Images are served directly from GCS. After uploading or changing images in Drive, or editing the sheet externally, use **Admin → Refresh inventory** to sync images Drive → GCS and reload data.
+Inventory and transactions are cached after the first load. The inventory and item pages return immediately with a loading spinner and then fetch their data asynchronously, so the first request to a cold-started instance shows something right away. Images are served directly from GCS. After uploading or changing images in Drive, or editing the sheet externally, use **Admin → Refresh inventory** to sync images Drive → GCS and reload data.
 
 ---
 
@@ -215,7 +216,8 @@ Google Sheet
 Google Drive images folder/
   {filename}                     # image uploads (source of truth)
 GCS bucket/
-  {filename}                     # synced copies served to browsers
+  {filename}                     # downscaled/recompressed copies served to browsers
+  _images-version                # cache-bust marker (refresh timestamp)
 
 data.example/                    # committed template for column layout
   inventory.csv
@@ -285,9 +287,19 @@ Each transaction append writes **one row** via the Sheets API (`values.append`);
 
 **Admin** (inventory page → Admin menu):
 
-- **Refresh inventory** — sync images from Drive to GCS, reload both sheet tabs, and update image URLs (use after external sheet or image changes)
+- **Refresh inventory** — sync images from Drive to GCS, reload both sheet tabs, and update image URLs (use after external sheet or image changes). Only images whose Drive source changed are re-processed, so refreshes are fast when most images are unchanged. Progress streams to a live progress bar in the browser instead of blocking on a single request.
 - **Print QR codes** — print 1.5″ × 1.5″ stickers (name, location, components, QR link). Items are listed newest-first.
 
 **Adding items** — Add a row to the inventory tab and upload the image to the Drive folder, then **Admin → Refresh inventory**.
 
 **Changing images** — Replace the file in the Drive folder (same filename is fine), then **Admin → Refresh inventory**. All image URLs share a `?v=` query param set to the refresh timestamp (stored in GCS as `_images-version`), so browsers fetch updated images after a refresh.
+
+## Image optimization
+
+On **Admin → Refresh inventory**, each image is downscaled and recompressed before it is stored in GCS (via [Pillow](https://python-pillow.org/)):
+
+- Longest edge capped at 1600px (smaller images are left as-is).
+- JPEGs re-encoded at quality 80; PNGs re-optimized. The original format and filename are preserved, so the sheet `image` column and public URLs never change.
+- Formats Pillow cannot process (e.g. SVG) and any result that would be larger than the original are uploaded unchanged.
+
+To decide what to re-upload, the app compares the Drive file's MD5 against the source MD5 recorded on the GCS object's metadata (not the recompressed bytes), skipping images whose Drive source is unchanged. Bumping `PROCESSOR_VERSION` in [`imaging.py`](imaging.py) forces every image to be reprocessed on the next refresh.
