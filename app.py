@@ -7,6 +7,7 @@ from flask import (
     Response,
     abort,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -79,14 +80,14 @@ def _require_item(item_id: str) -> dict:
     return item
 
 
-def _render_item_page(item_id: str, on_date: date):
+def _render_item_content(item_id: str, on_date: date):
     item = repo.get_item(item_id)
     if item is None:
         abort(404)
     state = repo.load_item_state(item_id, on_date)
     transactions = repo.load_transactions(item_id)
     return render_template(
-        "item.html",
+        "_item_content.html",
         item=item,
         error=None,
         status=item_state_dict(state, on_date),
@@ -98,27 +99,37 @@ def _render_item_page(item_id: str, on_date: date):
 
 @app.route("/")
 def index():
+    return render_template("index.html")
+
+
+@app.get("/api/inventory")
+def api_inventory():
     try:
         on_date = date.today()
         inventory = repo.load_inventory()
         states = repo.load_all_item_states(on_date)
         items = [enrich_item(item, on_date, states) for item in inventory]
     except (InventoryError, TransactionError, StorageError) as e:
-        return render_template("index.html", items=[], error=str(e)), 200
+        return jsonify({"items": [], "error": str(e)})
 
-    return render_template("index.html", items=items, error=None)
+    return jsonify({"items": items, "error": None})
 
 
 @app.route("/items/<item_id>")
 def item_detail(item_id: str):
+    return render_template("item.html", item_id=item_id)
+
+
+@app.get("/items/<item_id>/fragment")
+def item_fragment(item_id: str):
     try:
-        return _render_item_page(item_id, date.today())
+        return _render_item_content(item_id, date.today())
     except InventoryError as e:
-        return render_template("item.html", item=None, error=str(e)), 200
+        return render_template("_item_content.html", item=None, error=str(e)), 200
     except (TransactionError, StorageError) as e:
         item = repo.get_item(item_id)
         return render_template(
-            "item.html",
+            "_item_content.html",
             item=item,
             error=str(e),
             status=None,

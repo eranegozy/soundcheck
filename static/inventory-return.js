@@ -1,4 +1,4 @@
-(function () {
+window.initInventoryReturn = function () {
   const link = document.querySelector(".back-to-inventory");
   if (!link) {
     return;
@@ -8,4 +8,4 @@
   if (saved) {
     link.href = `${link.dataset.inventoryIndex || "/"}${saved}`;
   }
-})();
+};

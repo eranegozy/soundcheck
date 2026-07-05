@@ -1,4 +1,4 @@
-(function () {
+window.initItemForms = function () {
   const ACTION_LABELS = {
     checkout: "Check out",
     checkin: "Check in",
@@ -155,4 +155,4 @@
       }
     }
   });
-})();
+};

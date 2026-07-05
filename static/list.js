@@ -1,5 +1,8 @@
 (function () {
-  const dataEl = document.getElementById("inventory-data");
+  const loadingEl = document.getElementById("page-loading");
+  const appEl = document.getElementById("inventory-app");
+  const errorEl = document.getElementById("inventory-error");
+  const emptyEl = document.getElementById("inventory-empty");
   const listEl = document.getElementById("inventory-list");
   const statusEl = document.getElementById("inventory-status");
   const searchEl = document.getElementById("filter-q");
@@ -7,11 +10,11 @@
   const locationEl = document.getElementById("filter-location");
   const sortButtons = document.querySelectorAll(".th-sort");
 
-  if (!dataEl || !listEl) {
+  if (!listEl || !appEl) {
     return;
   }
 
-  const allItems = JSON.parse(dataEl.textContent);
+  let allItems = [];
   const SORT_FIELDS = ["display_name", "category", "location"];
   const RETURN_SEARCH_KEY = "inventoryReturnSearch";
   let sortField = "display_name";
@@ -289,24 +292,76 @@
     render();
   }
 
-  fillSelect(categoryEl, distinct("category"), "All");
-  fillSelect(locationEl, distinct("location"), "All");
+  function init() {
+    fillSelect(categoryEl, distinct("category"), "All");
+    fillSelect(locationEl, distinct("location"), "All");
 
-  const initialState = readInitialState();
-  if (initialState) {
-    applyViewState(initialState);
-    sessionStorage.removeItem(RETURN_SEARCH_KEY);
+    const initialState = readInitialState();
+    if (initialState) {
+      applyViewState(initialState);
+      sessionStorage.removeItem(RETURN_SEARCH_KEY);
+    }
+
+    searchEl.addEventListener("input", render);
+    categoryEl.addEventListener("change", render);
+    locationEl.addEventListener("change", render);
+
+    sortButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        handleSortClick(button.dataset.sort);
+      });
+    });
+
+    render();
   }
 
-  searchEl.addEventListener("input", render);
-  categoryEl.addEventListener("change", render);
-  locationEl.addEventListener("change", render);
+  function hideLoading() {
+    if (loadingEl) {
+      loadingEl.hidden = true;
+    }
+  }
 
-  sortButtons.forEach((button) => {
-    button.addEventListener("click", () => {
-      handleSortClick(button.dataset.sort);
-    });
-  });
+  function showError(message) {
+    hideLoading();
+    if (errorEl) {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    }
+  }
 
-  render();
+  async function load() {
+    let payload;
+    try {
+      const response = await fetch("/api/inventory", {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      payload = await response.json();
+    } catch (err) {
+      showError(`Could not load inventory: ${err.message}`);
+      return;
+    }
+
+    if (payload.error) {
+      showError(payload.error);
+      return;
+    }
+
+    allItems = payload.items || [];
+    hideLoading();
+
+    if (allItems.length === 0) {
+      if (emptyEl) {
+        emptyEl.hidden = false;
+      }
+      return;
+    }
+
+    appEl.hidden = false;
+    init();
+  }
+
+  load();
 })();

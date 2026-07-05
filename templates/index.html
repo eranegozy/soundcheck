@@ -22,16 +22,20 @@
 
 {% block extra_head %}
   <script src="{{ url_for('static', filename='refresh-inventory.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='list.js') }}" defer></script>
 {% endblock %}
 
 {% block content %}
   {% include "_flash_messages.html" %}
 
-  {% if error %}
-    <p class="message message-error">{{ error }}</p>
-  {% endif %}
+  <div class="page-loading" id="page-loading" role="status" aria-live="polite">
+    <span class="page-loading-spinner" aria-hidden="true"></span>
+    <span class="page-loading-text">Loading…</span>
+  </div>
 
-  {% if items %}
+  <p class="message message-error" id="inventory-error" hidden></p>
+
+  <div id="inventory-app" hidden>
     <div class="inventory-search">
       <label class="inventory-search-label">
         Search
@@ -75,12 +79,9 @@
         <tbody id="inventory-list"></tbody>
       </table>
     </div>
+  </div>
 
-    <script id="inventory-data" type="application/json">{{ items | tojson }}</script>
-    <script src="{{ url_for('static', filename='list.js') }}" defer></script>
-  {% elif not error %}
-    <p class="message">No items in inventory.</p>
-  {% endif %}
+  <p class="message" id="inventory-empty" hidden>No items in inventory.</p>
 
   <div class="refresh-overlay" id="refresh-overlay" hidden>
     <div
