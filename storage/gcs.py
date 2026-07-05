@@ -59,7 +59,12 @@ class GcsStorage:
         for blob in bucket.list_blobs():
             if blob.name == IMAGES_VERSION_OBJECT:
                 continue
-            result[blob.name] = {"md5Hash": blob.md5_hash or ""}
+            metadata = blob.metadata or {}
+            result[blob.name] = {
+                "md5Hash": blob.md5_hash or "",
+                "source_md5": metadata.get("source-md5", ""),
+                "proc_version": metadata.get("proc-version", ""),
+            }
         return result
 
     def upload_object(
@@ -68,10 +73,13 @@ class GcsStorage:
         name: str,
         data: bytes,
         content_type: str,
+        metadata: dict[str, str] | None = None,
     ) -> None:
         bucket = self._storage_client().bucket(bucket_name)
         blob = bucket.blob(name)
         blob.cache_control = IMAGE_CACHE_CONTROL
+        if metadata:
+            blob.metadata = metadata
         blob.upload_from_string(data, content_type=content_type)
 
     def delete_object(self, bucket_name: str, name: str) -> None:

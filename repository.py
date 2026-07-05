@@ -1,10 +1,11 @@
 """Soundcheck data access: domain logic over Google storage."""
 
-import mimetypes
 import os
 import threading
+from collections.abc import Iterator
 from datetime import date, datetime, timezone
 
+from imaging import PROCESSOR_VERSION, optimize_image
 from inventory import apply_image_urls, parse_inventory_rows
 from storage import GcsStorage, GoogleStorage, StorageError
 from storage.gcs import gcs_images_base_url, read_images_version
@@ -33,9 +34,20 @@ def _needs_upload(drive_file: dict, gcs_object: dict[str, str] | None) -> bool:
     if gcs_object is None:
         return True
 
+    # Compare against the source identity recorded when the image was last
+    # processed, not the GCS content hash: recompression changes the stored
+    # bytes, so a content-hash compare would re-upload every image forever.
     drive_md5 = drive_file.get("md5Checksum") or ""
-    gcs_md5 = gcs_object.get("md5Hash") or ""
-    return not (drive_md5 and gcs_md5 and drive_md5 == gcs_md5)
+    stored_source_md5 = gcs_object.get("source_md5") or ""
+    stored_proc_version = gcs_object.get("proc_version") or ""
+
+    if not drive_md5:
+        # Drive did not report a checksum; be conservative and re-upload.
+        return True
+    return not (
+        stored_source_md5 == drive_md5
+        and stored_proc_version == PROCESSOR_VERSION
+    )
 
 
 class SoundcheckRepository:
@@ -121,30 +133,69 @@ class SoundcheckRepository:
         return self._load_images_version_from_gcs()
 
     def sync_images_from_drive(self) -> str:
+        # Drain the streaming implementation for callers that don't need
+        # progress events.
+        for event in self._sync_images_stream():
+            if event.get("phase") == "images-done":
+                return event["version"]
+        return self._images_version
+
+    def _sync_images_stream(self) -> Iterator[dict]:
         drive_files = self._google.list_files_in_folder(self._images_folder_id)
         gcs_objects = self._gcs.list_objects(self._images_bucket)
         drive_names = {drive_file["name"] for drive_file in drive_files}
 
-        for drive_file in drive_files:
+        total = len(drive_files)
+        yield {"phase": "listing", "total": total}
+
+        uploaded = 0
+        skipped = 0
+        for index, drive_file in enumerate(drive_files, start=1):
             name = drive_file["name"]
             if _needs_upload(drive_file, gcs_objects.get(name)):
                 data = self._google.download_bytes(drive_file["id"])
-                mime_type, _ = mimetypes.guess_type(name)
+                optimized, content_type = optimize_image(data, name)
                 self._gcs.upload_object(
                     self._images_bucket,
                     name,
-                    data,
-                    mime_type or "application/octet-stream",
+                    optimized,
+                    content_type,
+                    metadata={
+                        "source-md5": drive_file.get("md5Checksum", ""),
+                        "proc-version": PROCESSOR_VERSION,
+                    },
                 )
+                uploaded += 1
+                action = "uploaded"
+            else:
+                skipped += 1
+                action = "skipped"
+            yield {
+                "phase": "image",
+                "current": index,
+                "total": total,
+                "name": name,
+                "action": action,
+            }
 
+        deleted = 0
         for gcs_name in gcs_objects:
             if gcs_name not in drive_names:
                 self._gcs.delete_object(self._images_bucket, gcs_name)
+                deleted += 1
+        if deleted:
+            yield {"phase": "cleanup", "deleted": deleted}
 
         version = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         self._gcs.write_images_version(self._images_bucket, version)
         self._images_version = version
-        return version
+        yield {
+            "phase": "images-done",
+            "version": version,
+            "uploaded": uploaded,
+            "skipped": skipped,
+            "deleted": deleted,
+        }
 
     def _fetch_all(self) -> list[dict]:
         inventory_values, transaction_values = self._google.batch_get_sheet_values(
@@ -176,15 +227,42 @@ class SoundcheckRepository:
 
     def refresh_inventory(self) -> list[dict]:
         with self._lock:
-            self._inventory = None
-            self._items_by_id = {}
-            self._transaction_rows = None
-            self._transactions_by_item = {}
-            self._item_states = None
-            self._item_states_date = None
-            self._images_version = ""
+            self._reset_caches()
             self.sync_images_from_drive()
             return self._fetch_all()
+
+    def refresh_inventory_stream(self) -> Iterator[dict]:
+        """Refresh inventory, yielding progress events for streaming to UI."""
+        with self._lock:
+            self._reset_caches()
+
+            uploaded = skipped = deleted = 0
+            for event in self._sync_images_stream():
+                if event.get("phase") == "images-done":
+                    uploaded = event["uploaded"]
+                    skipped = event["skipped"]
+                    deleted = event["deleted"]
+                else:
+                    yield event
+
+            yield {"phase": "sheets"}
+            self._fetch_all()
+
+            yield {
+                "phase": "done",
+                "uploaded": uploaded,
+                "skipped": skipped,
+                "deleted": deleted,
+            }
+
+    def _reset_caches(self) -> None:
+        self._inventory = None
+        self._items_by_id = {}
+        self._transaction_rows = None
+        self._transactions_by_item = {}
+        self._item_states = None
+        self._item_states_date = None
+        self._images_version = ""
 
     def _transaction_lock(self, item_id: str) -> threading.Lock:
         with self._transaction_locks_guard:

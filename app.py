@@ -1,8 +1,10 @@
+import json
 import os
 from datetime import date
 
 from flask import (
     Flask,
+    Response,
     abort,
     flash,
     redirect,
@@ -311,13 +313,17 @@ def cancel_reservation(item_id: str):
 
 @app.post("/admin/refresh-inventory")
 def admin_refresh_inventory():
-    try:
-        repo.refresh_inventory()
-        flash("Inventory, transactions, and images refreshed.", "success")
-    except (InventoryError, StorageError) as e:
-        flash(str(e), "error")
+    def generate():
+        try:
+            for event in repo.refresh_inventory_stream():
+                yield json.dumps(event) + "\n"
+        except (InventoryError, StorageError) as e:
+            yield json.dumps({"phase": "error", "message": str(e)}) + "\n"
 
-    return redirect(url_for("index"))
+    response = Response(generate(), mimetype="application/x-ndjson")
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["X-Accel-Buffering"] = "no"
+    return response
 
 
 @app.route("/admin/print-qr")

@@ -966,3 +966,92 @@ body {
   font-size: 0.875rem;
   color: #64748b;
 }
+
+.refresh-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.refresh-overlay[hidden] {
+  display: none;
+}
+
+.refresh-dialog {
+  width: 100%;
+  max-width: 26rem;
+  background: #fff;
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.35);
+}
+
+.refresh-title {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.refresh-status {
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.refresh-progress {
+  width: 100%;
+  height: 0.5rem;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e2e8f0;
+}
+
+.refresh-progress::-webkit-progress-bar {
+  background: #e2e8f0;
+  border-radius: 999px;
+}
+
+.refresh-progress::-webkit-progress-value {
+  background: #1e293b;
+  border-radius: 999px;
+}
+
+.refresh-progress::-moz-progress-bar {
+  background: #1e293b;
+  border-radius: 999px;
+}
+
+.refresh-actions {
+  margin-top: 1.25rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.refresh-actions[hidden] {
+  display: none;
+}
+
+.refresh-close {
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #1e293b;
+}
+
+.refresh-close:hover {
+  background: #334155;
+}

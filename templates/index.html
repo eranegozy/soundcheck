@@ -7,13 +7,21 @@
     <summary class="admin-menu-trigger">Admin</summary>
     <ul class="admin-menu-list">
       <li>
-        <form method="post" action="{{ url_for('admin_refresh_inventory') }}">
+        <form
+          method="post"
+          action="{{ url_for('admin_refresh_inventory') }}"
+          id="refresh-inventory-form"
+        >
           <button type="submit">Refresh inventory</button>
         </form>
       </li>
       <li><a href="{{ url_for('admin_print_qr') }}">Print QR codes</a></li>
     </ul>
   </details>
+{% endblock %}
+
+{% block extra_head %}
+  <script src="{{ url_for('static', filename='refresh-inventory.js') }}" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -73,4 +81,20 @@
   {% elif not error %}
     <p class="message">No items in inventory.</p>
   {% endif %}
+
+  <div class="refresh-overlay" id="refresh-overlay" hidden>
+    <div
+      class="refresh-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="refresh-title"
+    >
+      <h2 class="refresh-title" id="refresh-title">Refreshing inventory</h2>
+      <p class="refresh-status" id="refresh-status">Starting…</p>
+      <progress class="refresh-progress" id="refresh-progress" max="100" value="0"></progress>
+      <div class="refresh-actions" id="refresh-actions" hidden>
+        <button type="button" class="refresh-close" id="refresh-close">Close</button>
+      </div>
+    </div>
+  </div>
 {% endblock %}
