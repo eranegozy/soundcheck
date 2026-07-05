@@ -234,7 +234,11 @@
     name.className = "inventory-name";
     name.textContent = item.display_name;
 
-    textCol.append(name, createBadges(item));
+    const meta = document.createElement("span");
+    meta.className = "inventory-row-meta";
+    meta.textContent = `${item.category} · ${item.location}`;
+
+    textCol.append(name, createBadges(item), meta);
     itemInner.append(thumbWrap, textCol);
     itemCell.appendChild(itemInner);
 

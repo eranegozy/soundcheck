@@ -110,6 +110,21 @@ def custody_label(state: ItemState, on_date: date) -> str:
     return "Available"
 
 
+def format_compact_date(value: date) -> str:
+    return f"{value.strftime('%b')} {value.day}"
+
+
+def format_display_date(value: date) -> str:
+    return f"{format_compact_date(value)}, {value.year}"
+
+
+def format_reservation_dates(start: date, end: date) -> str:
+    end_label = format_display_date(end)
+    if start == end:
+        return end_label
+    return f"{format_compact_date(start)} - {end_label}"
+
+
 def item_state_dict(state: ItemState, on_date: date) -> dict:
     reservations = sorted(state.reservations.values(), key=lambda r: r.reserve_start)
     past_due = is_past_due(state, on_date)
@@ -123,7 +138,7 @@ def item_state_dict(state: ItemState, on_date: date) -> dict:
         "borrower_name": state.name,
         "borrower_kerberos": state.kerberos,
         "projected_return_date": (
-            state.projected_return_date.isoformat()
+            format_display_date(state.projected_return_date)
             if state.projected_return_date
             else None
         ),
@@ -132,6 +147,9 @@ def item_state_dict(state: ItemState, on_date: date) -> dict:
                 "reservation_id": r.reservation_id,
                 "reserve_start": r.reserve_start.isoformat(),
                 "reserve_end": r.reserve_end.isoformat(),
+                "reserve_dates_label": format_reservation_dates(
+                    r.reserve_start, r.reserve_end
+                ),
                 "name": r.name,
                 "kerberos": r.kerberos,
             }

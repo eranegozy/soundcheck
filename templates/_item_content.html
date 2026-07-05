@@ -103,10 +103,12 @@
             <ul class="reservation-list">
               {% for reservation in status.reservations %}
                 <li class="reservation-row">
-                  <span class="reservation-details">
-                    {{ reservation.reserve_start }} – {{ reservation.reserve_end }}:
-                    {{ reservation.name }} ({{ reservation.kerberos }})
-                  </span>
+                  <div class="reservation-details">
+                    <p class="reservation-dates">{{ reservation.reserve_dates_label }}</p>
+                    <p class="reservation-person">
+                      {{ reservation.name }} ({{ reservation.kerberos }})
+                    </p>
+                  </div>
                   <form
                     method="post"
                     action="{{ url_for('cancel_reservation', item_id=item.item_id) }}"
@@ -115,19 +117,19 @@
                     <input type="hidden" name="reservation_id" value="{{ reservation.reservation_id }}" />
                     <div class="reservation-cancel-prompt">
                       <button type="button" class="btn-secondary btn-small reservation-cancel-trigger">
-                        Cancel reservation
+                        Cancel
                       </button>
                     </div>
                     <div class="reservation-cancel-confirm" hidden>
                       <p class="reservation-cancel-message">
-                        Are you sure you want to cancel this reservation?
+                        Cancel this reservation?
                       </p>
                       <div class="reservation-cancel-actions">
                         <button type="submit" class="btn-primary btn-small">
-                          Cancel reservation
+                          Yes, cancel
                         </button>
                         <button type="button" class="btn-secondary btn-small reservation-keep">
-                          Keep as is
+                          Keep
                         </button>
                       </div>
                     </div>
@@ -333,24 +335,26 @@
           {% endif %}
         </summary>
         {% if history %}
-          <table class="history-table">
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Action</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for row in history %}
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead>
                 <tr>
-                  <td>{{ row.timestamp }}</td>
-                  <td>{{ row.action_label }}</td>
-                  <td>{{ row.detail }}</td>
+                  <th>When</th>
+                  <th>Action</th>
+                  <th>Details</th>
                 </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {% for row in history %}
+                  <tr>
+                    <td>{{ row.timestamp }}</td>
+                    <td>{{ row.action_label }}</td>
+                    <td>{{ row.detail }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
         {% else %}
           <p class="message message-muted">No transactions yet.</p>
         {% endif %}
