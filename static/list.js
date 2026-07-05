@@ -138,6 +138,7 @@
 
     const img = document.createElement("img");
     img.className = "inventory-thumb";
+    img.loading = "lazy";
     img.src = item.image_url;
     img.alt = item.display_name;
     thumbWrap.appendChild(img);

@@ -19,126 +19,135 @@
     {% endwith %}
 
     <article class="item-detail">
-      <header class="item-header">
-        <div class="inventory-thumb-wrap item-detail-thumb">
+      <div class="item-hero">
+        <div class="item-hero-image">
           <img
-            class="inventory-thumb"
+            class="item-hero-image-img"
             src="{{ item.image_url }}"
             alt="{{ item.display_name }}"
+            loading="lazy"
           />
         </div>
-        <div class="item-header-text">
-          <h2 class="item-title">{{ item.display_name }}</h2>
-          {% if status %}
-            <div class="badge-row">
-              <span
-                class="badge badge-custody badge-custody-{{ status.custody }}{% if status.is_past_due %} badge-past-due{% endif %}"
-              >
-                {{ status.custody_label }}
-              </span>
-              {% if status.condition != 'ok' %}
-                <span class="badge badge-condition badge-condition-{{ status.condition }}">
-                  {{ status.condition_label }}
+        <div class="item-hero-content">
+          <header class="item-header">
+            <h2 class="item-title">{{ item.display_name }}</h2>
+            {% if status %}
+              <div class="badge-row">
+                <span
+                  class="badge badge-custody badge-custody-{{ status.custody }}{% if status.is_past_due %} badge-past-due{% endif %}"
+                >
+                  {{ status.custody_label }}
                 </span>
+                {% if status.condition != 'ok' %}
+                  <span class="badge badge-condition badge-condition-{{ status.condition }}">
+                    {{ status.condition_label }}
+                  </span>
+                {% endif %}
+                {% if status.has_reservation %}
+                  <span class="badge badge-reserved">Reserved</span>
+                {% endif %}
+              </div>
+            {% endif %}
+          </header>
+
+          {% if status and status.custody == 'checked_out' %}
+            <section class="item-state-panel item-state-panel--checked-out" aria-label="Checked out">
+              <div class="item-state-panel-body">
+                <p class="item-state-borrower">
+                  <span class="item-state-label">Borrower</span>
+                  {{ status.borrower_name }} ({{ status.borrower_kerberos }})
+                </p>
+                {% if status.projected_return_date %}
+                  <p class="item-state-return">
+                    <span class="item-state-label">Return by</span>
+                    {{ status.projected_return_date }}
+                    {% if status.is_past_due %}
+                      <span class="past-due-label">Past due</span>
+                    {% endif %}
+                  </p>
+                {% endif %}
+              </div>
+              {% if capabilities and capabilities.can_checkin %}
+                <button type="button" class="btn-primary" data-action="checkin">
+                  Check in
+                </button>
               {% endif %}
-              {% if status.has_reservation %}
-                <span class="badge badge-reserved">Reserved</span>
-              {% endif %}
+            </section>
+          {% endif %}
+
+          <dl class="item-facts">
+            <div class="item-fact">
+              <dt>Location</dt>
+              <dd>{{ item.location_label }}</dd>
             </div>
+            <div class="item-fact">
+              <dt>Category</dt>
+              <dd>{{ item.category }}</dd>
+            </div>
+            <div class="item-fact">
+              <dt>Components</dt>
+              <dd>
+                {% if item.components %}
+                  <ul class="components-list">
+                    {% for component in item.components %}
+                      <li>{{ component }}</li>
+                    {% endfor %}
+                  </ul>
+                {% else %}
+                  —
+                {% endif %}
+              </dd>
+            </div>
+            {% if status and status.condition != 'ok' and status.condition_description %}
+              <div class="item-fact">
+                <dt>Condition notes</dt>
+                <dd>{{ status.condition_description }}</dd>
+              </div>
+            {% endif %}
+          </dl>
+
+          {% if status and status.reservations %}
+            <section class="item-section item-section--compact">
+              <h3 class="item-section-title">Active reservations</h3>
+              <ul class="reservation-list">
+                {% for reservation in status.reservations %}
+                  <li class="reservation-row">
+                    <span class="reservation-details">
+                      {{ reservation.reserve_start }} – {{ reservation.reserve_end }}:
+                      {{ reservation.name }} ({{ reservation.kerberos }})
+                    </span>
+                    <form
+                      method="post"
+                      action="{{ url_for('cancel_reservation', item_id=item.item_id) }}"
+                      class="reservation-cancel-form"
+                    >
+                      <input type="hidden" name="reservation_id" value="{{ reservation.reservation_id }}" />
+                      <div class="reservation-cancel-prompt">
+                        <button type="button" class="btn-secondary btn-small reservation-cancel-trigger">
+                          Cancel reservation
+                        </button>
+                      </div>
+                      <div class="reservation-cancel-confirm" hidden>
+                        <p class="reservation-cancel-message">
+                          Are you sure you want to cancel this reservation?
+                        </p>
+                        <div class="reservation-cancel-actions">
+                          <button type="submit" class="btn-primary btn-small">
+                            Cancel reservation
+                          </button>
+                          <button type="button" class="btn-secondary btn-small reservation-keep">
+                            Keep as is
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  </li>
+                {% endfor %}
+              </ul>
+            </section>
           {% endif %}
         </div>
-      </header>
-
-      {% if status and status.custody == 'checked_out' %}
-        <section class="item-state-panel item-state-panel--checked-out" aria-label="Checked out">
-          <div class="item-state-panel-body">
-            <p class="item-state-borrower">
-              <span class="item-state-label">Borrower</span>
-              {{ status.borrower_name }} ({{ status.borrower_kerberos }})
-            </p>
-            {% if status.projected_return_date %}
-              <p class="item-state-return">
-                <span class="item-state-label">Return by</span>
-                {{ status.projected_return_date }}
-                {% if status.is_past_due %}
-                  <span class="past-due-label">Past due</span>
-                {% endif %}
-              </p>
-            {% endif %}
-          </div>
-          {% if capabilities and capabilities.can_checkin %}
-            <button type="button" class="btn-primary" data-action="checkin">
-              Check in
-            </button>
-          {% endif %}
-        </section>
-      {% endif %}
-
-      <dl class="item-facts">
-        <dt>Location</dt>
-        <dd>{{ item.location_label }}</dd>
-        <dt>Category</dt>
-        <dd>{{ item.category }}</dd>
-        <dt>Components</dt>
-        <dd>
-          {% if item.components %}
-            <ul class="components-list">
-              {% for component in item.components %}
-                <li>{{ component }}</li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            —
-          {% endif %}
-        </dd>
-        {% if status and status.condition != 'ok' and status.condition_description %}
-          <dd class="item-fact-oneline">
-            <span class="item-fact-label">Condition notes</span>
-            {{ status.condition_description }}
-          </dd>
-        {% endif %}
-      </dl>
-
-      {% if status and status.reservations %}
-        <section class="item-section item-section--compact">
-          <h3 class="item-section-title">Active reservations</h3>
-          <ul class="reservation-list">
-            {% for reservation in status.reservations %}
-              <li class="reservation-row">
-                <span class="reservation-details">
-                  {{ reservation.reserve_start }} – {{ reservation.reserve_end }}:
-                  {{ reservation.name }} ({{ reservation.kerberos }})
-                </span>
-                <form
-                  method="post"
-                  action="{{ url_for('cancel_reservation', item_id=item.item_id) }}"
-                  class="reservation-cancel-form"
-                >
-                  <input type="hidden" name="reservation_id" value="{{ reservation.reservation_id }}" />
-                  <div class="reservation-cancel-prompt">
-                    <button type="button" class="btn-secondary btn-small reservation-cancel-trigger">
-                      Cancel reservation
-                    </button>
-                  </div>
-                  <div class="reservation-cancel-confirm" hidden>
-                    <p class="reservation-cancel-message">
-                      Are you sure you want to cancel this reservation?
-                    </p>
-                    <div class="reservation-cancel-actions">
-                      <button type="submit" class="btn-primary btn-small">
-                        Cancel reservation
-                      </button>
-                      <button type="button" class="btn-secondary btn-small reservation-keep">
-                        Keep as is
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              </li>
-            {% endfor %}
-          </ul>
-        </section>
-      {% endif %}
+      </div>
 
       {% if status and capabilities %}
         <section class="item-section item-section--compact item-operations">

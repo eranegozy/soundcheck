@@ -37,6 +37,14 @@ from transactions import (
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-key")
 
+CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "davisama@mit.edu")
+
+
+@app.context_processor
+def inject_site_config():
+    return {"contact_email": CONTACT_EMAIL}
+
+
 repo = get_repository()
 
 CONDITION_CHOICES = [

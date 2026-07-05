@@ -232,6 +232,7 @@
   }
 
   .site-header,
+  .site-footer,
   .site-main > .no-print,
   .no-print {
     display: none !important;

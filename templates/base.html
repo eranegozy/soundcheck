@@ -10,10 +10,45 @@
   <body>
     <header class="site-header">
       <h1><a href="{{ url_for('index') }}">Soundcheck Inventory</a></h1>
-      <div class="site-header-actions">{% block header_actions %}{% endblock %}</div>
+      <div class="site-header-end">
+        <div class="site-header-actions">{% block header_actions %}{% endblock %}</div>
+        <a
+          class="mit-logo-link"
+          href="https://web.mit.edu/"
+          aria-label="Massachusetts Institute of Technology"
+        >
+          <img
+            class="mit-logo"
+            src="{{ url_for('static', filename='mit_logo.svg') }}"
+            alt=""
+            width="52"
+            height="32"
+          />
+        </a>
+      </div>
     </header>
     <main class="site-main {% block main_class %}{% endblock %}">
       {% block content %}{% endblock %}
     </main>
+    <footer class="site-footer">
+      <div class="site-footer-brand">
+        <a
+          class="mit-logo-link"
+          href="https://web.mit.edu/"
+          aria-label="Massachusetts Institute of Technology"
+        >
+          <img
+            class="mit-logo"
+            src="{{ url_for('static', filename='mit_logo.svg') }}"
+            alt=""
+            width="52"
+            height="32"
+          />
+        </a>
+        <p class="site-footer-name">Massachusetts Institute of Technology</p>
+      </div>
+      <p><a class="site-footer-link" href="mailto:{{ contact_email }}">Contact</a></p>
+      <p><a class="site-footer-link" href="https://accessibility.mit.edu/">Accessibility</a></p>
+    </footer>
   </body>
 </html>
