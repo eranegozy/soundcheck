@@ -86,7 +86,7 @@ class GoogleStorage:
                     raise StorageError(f"Drive request failed: {exc}") from exc
         raise StorageError(f"Drive request failed: {last_exc}")
 
-    def _download_bytes(self, file_id: str) -> bytes:
+    def download_bytes(self, file_id: str) -> bytes:
         last_exc: Exception | None = None
         for attempt in range(DRIVE_API_RETRIES):
             try:
@@ -109,9 +109,6 @@ class GoogleStorage:
                     raise StorageError(f"Drive download failed: {exc}") from exc
         raise StorageError(f"Drive download failed: {last_exc}")
 
-    def download_bytes(self, file_id: str) -> bytes:
-        return self._download_bytes(file_id)
-
     def list_files_in_folder(self, folder_id: str) -> list[dict]:
         files: list[dict] = []
         page_token: str | None = None
@@ -124,10 +121,7 @@ class GoogleStorage:
                     .files()
                     .list(
                         q=query,
-                        fields=(
-                            "nextPageToken,"
-                            "files(id,name,modifiedTime,md5Checksum,mimeType)"
-                        ),
+                        fields="nextPageToken,files(id,name,md5Checksum,mimeType)",
                         pageSize=100,
                         pageToken=page_token,
                         supportsAllDrives=True,
@@ -152,9 +146,7 @@ class GoogleStorage:
                     {
                         "id": file_info["id"],
                         "name": file_info["name"],
-                        "modifiedTime": file_info.get("modifiedTime", ""),
                         "md5Checksum": file_info.get("md5Checksum", ""),
-                        "mimeType": mime_type,
                     }
                 )
 
@@ -163,27 +155,6 @@ class GoogleStorage:
                 break
 
         return files
-
-    def read_sheet_values(self, spreadsheet_id: str, range_name: str) -> list[list[str]]:
-        try:
-            request = (
-                self._sheets_service()
-                .spreadsheets()
-                .values()
-                .get(
-                    spreadsheetId=spreadsheet_id,
-                    range=range_name,
-                )
-            )
-            response = self._drive_execute(request)
-        except HttpError as exc:
-            raise StorageError(
-                self._http_error_message(
-                    exc,
-                    f"Sheets read failed for spreadsheet {spreadsheet_id!r}",
-                )
-            ) from exc
-        return response.get("values", [])
 
     def batch_get_sheet_values(
         self, spreadsheet_id: str, ranges: list[str]

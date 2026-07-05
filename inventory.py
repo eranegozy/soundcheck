@@ -135,10 +135,3 @@ def apply_image_urls(
         item["image_url"] = public_image_url(
             images_base_url, item["image"], images_version
         )
-
-
-def get_item(items: list[dict], item_id: str) -> dict | None:
-    for item in items:
-        if item["item_id"] == item_id:
-            return item
-    return None

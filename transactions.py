@@ -387,10 +387,6 @@ def apply_action_to_state(state: ItemState, row: dict[str, str], on_date: date) 
     _drop_past_reservations(state, on_date)
 
 
-def load_item_state(transactions: list[dict[str, str]], on_date: date) -> ItemState:
-    return replay_actions(transactions, on_date)
-
-
 def dates_overlap(start_a: date, end_a: date, start_b: date, end_b: date) -> bool:
     return start_a <= end_b and start_b <= end_a
 

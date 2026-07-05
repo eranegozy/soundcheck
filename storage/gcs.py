@@ -2,6 +2,8 @@
 
 import os
 import threading
+import urllib.error
+import urllib.request
 from urllib.parse import quote
 
 from google.cloud import storage
@@ -11,6 +13,29 @@ from storage.google_drive import StorageError
 
 IMAGES_VERSION_OBJECT = "_images-version"
 IMAGE_CACHE_CONTROL = "public, max-age=31536000, immutable"
+IMAGES_VERSION_HTTP_TIMEOUT = 5
+
+
+def read_images_version(images_base_url: str) -> str:
+    """Return the global image cache-bust version, or '' if not written yet."""
+    url = f"{images_base_url.rstrip('/')}/{quote(IMAGES_VERSION_OBJECT, safe='/')}"
+    try:
+        request = urllib.request.Request(url)
+        with urllib.request.urlopen(
+            request, timeout=IMAGES_VERSION_HTTP_TIMEOUT
+        ) as response:
+            return response.read().decode().strip()
+    except urllib.error.HTTPError as exc:
+        # Missing marker is normal before the first admin refresh.
+        if exc.code == 404:
+            return ""
+        raise StorageError(
+            f"Failed to read images version from {url}: HTTP {exc.code}"
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise StorageError(
+            f"Failed to read images version from {url}: {exc.reason}"
+        ) from exc
 
 
 class GcsStorage:
@@ -34,10 +59,7 @@ class GcsStorage:
         for blob in bucket.list_blobs():
             if blob.name == IMAGES_VERSION_OBJECT:
                 continue
-            result[blob.name] = {
-                "updated": blob.updated.isoformat() if blob.updated else "",
-                "md5Hash": blob.md5_hash or "",
-            }
+            result[blob.name] = {"md5Hash": blob.md5_hash or ""}
         return result
 
     def upload_object(
@@ -59,14 +81,6 @@ class GcsStorage:
             blob.delete()
         except NotFound:
             pass
-
-    def read_images_version(self, bucket_name: str) -> str:
-        bucket = self._storage_client().bucket(bucket_name)
-        blob = bucket.blob(IMAGES_VERSION_OBJECT)
-        try:
-            return blob.download_as_text().strip()
-        except NotFound:
-            return ""
 
     def write_images_version(self, bucket_name: str, version: str) -> None:
         bucket = self._storage_client().bucket(bucket_name)

@@ -7,7 +7,7 @@ from datetime import date, datetime, timezone
 
 from inventory import apply_image_urls, parse_inventory_rows
 from storage import GcsStorage, GoogleStorage, StorageError
-from storage.gcs import gcs_images_base_url
+from storage.gcs import gcs_images_base_url, read_images_version
 from transactions import (
     ItemState,
     TransactionError,
@@ -111,7 +111,7 @@ class SoundcheckRepository:
         )
 
     def _load_images_version_from_gcs(self) -> str:
-        version = self._gcs.read_images_version(self._images_bucket)
+        version = read_images_version(self._images_base_url)
         self._images_version = version
         return version
 
