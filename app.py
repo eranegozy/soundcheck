@@ -47,6 +47,12 @@ def inject_site_config():
     return {"contact_email": CONTACT_EMAIL}
 
 
+@app.after_request
+def add_noindex_header(response):
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
 repo = get_repository()
 
 CONDITION_CHOICES = [
@@ -95,6 +101,11 @@ def _render_item_content(item_id: str, on_date: date):
         history=history_for_display(transactions),
         condition_choices=CONDITION_CHOICES,
     )
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    return Response("User-agent: *\nDisallow: /\n", mimetype="text/plain")
 
 
 @app.route("/")

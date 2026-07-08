@@ -302,8 +302,33 @@ body {
   max-width: 24rem;
 }
 
+.inventory-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.inventory-status-row .inventory-status {
+  margin: 0;
+}
+
+.inventory-clear-filters:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  background: #f1f5f9;
+  color: #94a3b8;
+  border-color: #e2e8f0;
+}
+
+.inventory-clear-filters:disabled:hover {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
 .inventory-status {
-  margin: 0 0 0.75rem;
   font-size: 0.875rem;
   color: #64748b;
 }

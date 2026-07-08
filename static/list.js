@@ -5,6 +5,7 @@
   const emptyEl = document.getElementById("inventory-empty");
   const listEl = document.getElementById("inventory-list");
   const statusEl = document.getElementById("inventory-status");
+  const clearFiltersEl = document.getElementById("inventory-clear-filters");
   const searchEl = document.getElementById("filter-q");
   const categoryEl = document.getElementById("filter-category");
   const locationEl = document.getElementById("filter-location");
@@ -37,17 +38,47 @@
       [...categoryEl.options].some((option) => option.value === state.category)
     ) {
       categoryEl.value = state.category;
+    } else {
+      categoryEl.value = "";
     }
     if (
       state.location &&
       [...locationEl.options].some((option) => option.value === state.location)
     ) {
       locationEl.value = state.location;
+    } else {
+      locationEl.value = "";
     }
     if (SORT_FIELDS.includes(state.sortField)) {
       sortField = state.sortField;
     }
     sortDesc = Boolean(state.sortDesc);
+  }
+
+  function isDefaultViewState(state) {
+    return (
+      !state.q &&
+      !state.category &&
+      !state.location &&
+      state.sortField === "display_name" &&
+      !state.sortDesc
+    );
+  }
+
+  function clearFilters() {
+    searchEl.value = "";
+    categoryEl.value = "";
+    locationEl.value = "";
+    sortField = "display_name";
+    sortDesc = false;
+    render();
+  }
+
+  function updateClearFiltersButton() {
+    if (!clearFiltersEl) {
+      return;
+    }
+    clearFiltersEl.disabled = isDefaultViewState(getViewState());
   }
 
   function stateToParams(state) {
@@ -283,6 +314,7 @@
     }
     updateStatus(filtered.length, allItems.length);
     updateSortIndicators();
+    updateClearFiltersButton();
     syncUrl();
   }
 
@@ -315,6 +347,10 @@
         handleSortClick(button.dataset.sort);
       });
     });
+
+    if (clearFiltersEl) {
+      clearFiltersEl.addEventListener("click", clearFilters);
+    }
 
     render();
   }
