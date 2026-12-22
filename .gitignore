@@ -16,6 +16,7 @@ env/
 .DS_Store
 .idea/
 .vscode/
+.claude/
 
 # Local env secrets
 .env
