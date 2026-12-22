@@ -540,7 +540,7 @@ body {
 }
 
 .badge-condition-component_missing,
-.badge-condition-broken {
+.badge-condition-problem {
   background: #fef3c7;
   color: #92400e;
 }

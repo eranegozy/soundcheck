@@ -19,7 +19,7 @@ ACTIONS = frozenset(
     }
 )
 
-CONDITIONS = frozenset({"ok", "component_missing", "broken"})
+CONDITIONS = frozenset({"ok", "component_missing", "problem"})
 
 TRANSACTION_COLUMNS = (
     "timestamp",
@@ -91,7 +91,7 @@ def condition_label(condition: str) -> str:
     return {
         "ok": "OK",
         "component_missing": "Component missing",
-        "broken": "Broken",
+        "problem": "Problem",
     }.get(condition, condition)
 
 

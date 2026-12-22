@@ -291,7 +291,7 @@ Timestamps are stored in UTC as `YYYY-MM-DD HH:MM:SS`; the item page shows them 
 | `name` | Person who did the action, from their MIT login (blank on older cancellations) |
 | `kerberos` | Kerberos ID when `name` is set |
 | `projected_return_date` | Checkout only |
-| `condition` | `ok`, `component_missing`, or `broken` (checkin, change_condition) |
+| `condition` | `ok`, `component_missing`, or `problem` (checkin, change_condition) |
 | `condition_description` | Required when `condition` is not `ok` |
 | `reservation_id` | Set by the app on `reserve`; referenced on `cancel_reservation` |
 | `reserve_start` | Reservation start date |

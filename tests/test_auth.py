@@ -279,7 +279,7 @@ class FakeUserTest(unittest.TestCase):
         client = self.client_for("bob:Bob B", self.google)
         client.post("/items/mic1/checkin", data=fake | {"condition": "ok"})
         client.post("/items/mic1/change-condition", data=fake | {
-            "condition": "broken", "condition_description": "dent"})
+            "condition": "problem", "condition_description": "dent"})
         start = (today + timedelta(days=5)).isoformat()
         client.post("/items/mic1/reserve", data=fake | {
             "reserve_start": start, "reserve_end": start})

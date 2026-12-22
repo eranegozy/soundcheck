@@ -82,7 +82,7 @@ def require_admin(view):
 CONDITION_CHOICES = [
     ("ok", condition_label("ok")),
     ("component_missing", condition_label("component_missing")),
-    ("broken", condition_label("broken")),
+    ("problem", condition_label("problem")),
 ]
 
 
