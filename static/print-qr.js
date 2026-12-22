@@ -33,13 +33,37 @@
       .map((cb) => cb.dataset.itemId);
   }
 
-  function renderSheet(container, ids) {
-    container.replaceChildren();
+  // 5×6 per page — fits letter printable height with @page 0.25in margins.
+  const PRINT_COLS = 5;
+  const PRINT_ROWS = 6;
+  const STICKERS_PER_PAGE = PRINT_COLS * PRINT_ROWS;
+
+  function renderPreviewSheet(ids) {
+    previewSheet.replaceChildren();
     for (const itemId of ids) {
       const sticker = stickerById.get(itemId);
       if (sticker) {
-        container.appendChild(createStickerElement(sticker));
+        previewSheet.appendChild(createStickerElement(sticker));
       }
+    }
+  }
+
+  function renderPrintSheet(ids) {
+    printSheet.replaceChildren();
+    const selected = [];
+    for (const itemId of ids) {
+      const sticker = stickerById.get(itemId);
+      if (sticker) {
+        selected.push(sticker);
+      }
+    }
+    for (let i = 0; i < selected.length; i += STICKERS_PER_PAGE) {
+      const page = document.createElement("div");
+      page.className = "sticker-print-page";
+      for (const sticker of selected.slice(i, i + STICKERS_PER_PAGE)) {
+        page.appendChild(createStickerElement(sticker));
+      }
+      printSheet.appendChild(page);
     }
   }
 
@@ -54,8 +78,8 @@
       printButton.disabled = !hasSelection;
     }
 
-    renderSheet(previewSheet, ids);
-    renderSheet(printSheet, ids);
+    renderPreviewSheet(ids);
+    renderPrintSheet(ids);
   }
 
   checkboxes.forEach((checkbox) => {
