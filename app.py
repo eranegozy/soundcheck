@@ -155,6 +155,7 @@ def api_inventory():
                 "items": [],
                 "error": str(e),
                 "is_admin": _is_admin(g.user["kerberos"]),
+                "kerberos": g.user["kerberos"],
             }
         )
 
@@ -163,6 +164,7 @@ def api_inventory():
             "items": items,
             "error": None,
             "is_admin": _is_admin(g.user["kerberos"]),
+            "kerberos": g.user["kerberos"],
         }
     )
 

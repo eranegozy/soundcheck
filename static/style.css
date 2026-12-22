@@ -298,7 +298,7 @@ body {
 
 .inventory-filters {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.75rem;
 }
 
@@ -346,6 +346,16 @@ body {
   background: #fff;
   width: 100%;
   max-width: 24rem;
+}
+
+.inventory-return {
+  font-size: 0.8125rem;
+  color: #475569;
+}
+
+.inventory-return--past-due {
+  font-weight: 600;
+  color: #991b1b;
 }
 
 .inventory-status-row {
@@ -1240,12 +1250,6 @@ body {
   }
 }
 
-@media (max-width: 48rem) {
-  .inventory-filters {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
 @media (max-width: 36rem) {
   .site-header {
     flex-wrap: wrap;
@@ -1287,8 +1291,13 @@ body {
     max-width: none;
   }
 
+  /* Status on its own line, then category and location side by side. */
   .inventory-filters {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventory-filter-label:first-child {
+    grid-column: 1 / -1;
   }
 
   .th-filter {

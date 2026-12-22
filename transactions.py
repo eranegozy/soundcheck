@@ -155,6 +155,11 @@ def item_state_dict(state: ItemState, on_date: date) -> dict:
             if state.projected_return_date
             else None
         ),
+        "projected_return_iso": (
+            state.projected_return_date.isoformat()
+            if state.projected_return_date
+            else None
+        ),
         "reservations": [
             {
                 "reservation_id": r.reservation_id,

@@ -319,6 +319,8 @@ The list is read with the other tabs and kept in memory. After changing it, rede
 
 **Item operations** — Open an item from the inventory list to check out, check in, change condition, reserve, or cancel a reservation. Each action appends a row to the Transactions tab with the name and kerberos of whoever is logged in. Anyone can check in an item or cancel a reservation.
 
+**Finding items by status** — The Status menu above the inventory table shows items that are Available, Checked out, Overdue, Reserved (now or later), Needs attention (component missing or problem), or Mine (checked out or reserved by you). It combines with search, category and location, and the selection is part of the page address, so `/?status=overdue` can be bookmarked or shared.
+
 **Admin** (inventory page → Admin menu, shown only to people in the [Admins tab](#admins-tab)):
 
 - **Refresh inventory** — sync images from Drive to GCS, reload both sheet tabs, and update image URLs (use after external sheet or image changes). Only images whose Drive source changed are re-processed, so refreshes are fast when most images are unchanged. Progress streams to a live progress bar in the browser instead of blocking on a single request.

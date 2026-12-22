@@ -9,6 +9,7 @@
   const searchEl = document.getElementById("filter-q");
   const categoryEl = document.getElementById("filter-category");
   const locationEl = document.getElementById("filter-location");
+  const statusFilterEl = document.getElementById("filter-status");
   const sortButtons = document.querySelectorAll(".th-sort");
 
   if (!listEl || !appEl) {
@@ -16,13 +17,74 @@
   }
 
   let allItems = [];
-  const SORT_FIELDS = ["display_name", "category", "location"];
+  let userKerberos = "";
+  const SORT_FIELDS = [
+    "display_name",
+    "category",
+    "location",
+    "projected_return_iso",
+  ];
+  const STATUSES = [
+    { key: "", label: "All", matches: () => true },
+    {
+      key: "available",
+      label: "Available",
+      matches: (item) => item.custody === "available",
+    },
+    {
+      key: "checked_out",
+      label: "Checked out",
+      matches: (item) => item.custody === "checked_out",
+    },
+    {
+      key: "overdue",
+      label: "Overdue",
+      matches: (item) => item.is_past_due,
+      // Longest overdue first.
+      sort: "projected_return_iso",
+    },
+    {
+      key: "reserved",
+      label: "Reserved",
+      matches: (item) => item.has_reservation,
+    },
+    {
+      key: "attention",
+      label: "Needs attention",
+      matches: (item) => item.condition !== "ok",
+    },
+    { key: "mine", label: "Mine", matches: isMine },
+  ];
+  let statusKey = "";
   const RETURN_SEARCH_KEY = "inventoryReturnSearch";
   let sortField = "display_name";
   let sortDesc = false;
 
+  function sameKerberos(value) {
+    return (
+      Boolean(userKerberos) &&
+      (value || "").trim().toLowerCase() === userKerberos
+    );
+  }
+
+  function isMine(item) {
+    return (
+      (item.custody === "checked_out" && sameKerberos(item.borrower_kerberos)) ||
+      item.reservations.some((reservation) => sameKerberos(reservation.kerberos))
+    );
+  }
+
+  function findStatus(key) {
+    return STATUSES.find((status) => status.key === key) || STATUSES[0];
+  }
+
+  function defaultSortField(key) {
+    return findStatus(key).sort || "display_name";
+  }
+
   function getViewState() {
     return {
+      status: statusKey,
       q: searchEl.value.trim(),
       category: categoryEl.value,
       location: locationEl.value,
@@ -32,6 +94,7 @@
   }
 
   function applyViewState(state) {
+    statusKey = findStatus(state.status).key;
     searchEl.value = state.q || "";
     if (
       state.category &&
@@ -49,14 +112,15 @@
     } else {
       locationEl.value = "";
     }
-    if (SORT_FIELDS.includes(state.sortField)) {
-      sortField = state.sortField;
-    }
+    sortField = SORT_FIELDS.includes(state.sortField)
+      ? state.sortField
+      : defaultSortField(statusKey);
     sortDesc = Boolean(state.sortDesc);
   }
 
   function isDefaultViewState(state) {
     return (
+      !state.status &&
       !state.q &&
       !state.category &&
       !state.location &&
@@ -65,7 +129,17 @@
     );
   }
 
+  function selectStatus(key) {
+    // Switch to the new status's own order unless the user picked a sort.
+    if (sortField === defaultSortField(statusKey) && !sortDesc) {
+      sortField = defaultSortField(key);
+    }
+    statusKey = key;
+    render();
+  }
+
   function clearFilters() {
+    statusKey = "";
     searchEl.value = "";
     categoryEl.value = "";
     locationEl.value = "";
@@ -83,6 +157,9 @@
 
   function stateToParams(state) {
     const params = new URLSearchParams();
+    if (state.status) {
+      params.set("status", state.status);
+    }
     if (state.q) {
       params.set("q", state.q);
     }
@@ -92,7 +169,7 @@
     if (state.location) {
       params.set("location", state.location);
     }
-    if (state.sortField !== "display_name") {
+    if (state.sortField !== defaultSortField(state.status)) {
       params.set("sort", state.sortField);
     }
     if (state.sortDesc) {
@@ -103,10 +180,11 @@
 
   function paramsToState(params) {
     return {
+      status: params.get("status") || "",
       q: params.get("q") || "",
       category: params.get("category") || "",
       location: params.get("location") || "",
-      sortField: params.get("sort") || "display_name",
+      sortField: params.get("sort") || "",
       sortDesc: params.get("desc") === "1",
     };
   }
@@ -151,6 +229,7 @@
     return haystack.includes(query);
   }
 
+  // Everything except the status, which the menu counts are based on.
   function filterItems() {
     const category = categoryEl.value;
     const location = locationEl.value;
@@ -171,6 +250,10 @@
     const field = SORT_FIELDS.includes(sortField) ? sortField : "display_name";
     const sorted = [...items];
     sorted.sort((a, b) => {
+      // Items without a value (not checked out) go last.
+      if (!a[field] !== !b[field]) {
+        return a[field] ? -1 : 1;
+      }
       const cmp = String(a[field]).localeCompare(String(b[field]), undefined, {
         sensitivity: "base",
       });
@@ -194,6 +277,22 @@
       }
       indicator.textContent = sortDesc ? " ↓" : " ↑";
     });
+  }
+
+  function fillStatusSelect() {
+    for (const { key, label } of STATUSES) {
+      statusFilterEl.appendChild(new Option(label, key));
+    }
+  }
+
+  function updateStatusSelect(items) {
+    STATUSES.forEach(({ key, label, matches }, index) => {
+      if (key) {
+        const count = items.filter(matches).length;
+        statusFilterEl.options[index].text = `${label} (${count})`;
+      }
+    });
+    statusFilterEl.value = statusKey;
   }
 
   function createBadge(text, className) {
@@ -269,7 +368,15 @@
     meta.className = "inventory-row-meta";
     meta.textContent = `${item.category} · ${item.location}`;
 
-    textCol.append(name, createBadges(item), meta);
+    textCol.append(name, createBadges(item));
+    if (item.custody === "checked_out" && item.projected_return_date) {
+      const returnBy = document.createElement("span");
+      returnBy.className = "inventory-return";
+      returnBy.classList.toggle("inventory-return--past-due", item.is_past_due);
+      returnBy.textContent = `Return by ${item.projected_return_date}`;
+      textCol.appendChild(returnBy);
+    }
+    textCol.appendChild(meta);
     itemInner.append(thumbWrap, textCol);
     itemCell.appendChild(itemInner);
 
@@ -306,13 +413,15 @@
   }
 
   function render() {
-    const filtered = sortItems(filterItems());
+    const candidates = filterItems();
+    const filtered = sortItems(candidates.filter(findStatus(statusKey).matches));
     if (filtered.length === 0) {
       listEl.replaceChildren(createEmptyRow());
     } else {
       listEl.replaceChildren(...filtered.map(createItemRow));
     }
     updateStatus(filtered.length, allItems.length);
+    updateStatusSelect(candidates);
     updateSortIndicators();
     updateClearFiltersButton();
     syncUrl();
@@ -332,6 +441,8 @@
     fillSelect(categoryEl, distinct("category"), "All");
     fillSelect(locationEl, distinct("location"), "All");
 
+    fillStatusSelect();
+
     const initialState = readInitialState();
     if (initialState) {
       applyViewState(initialState);
@@ -339,6 +450,9 @@
     }
 
     searchEl.addEventListener("input", render);
+    statusFilterEl.addEventListener("change", () => {
+      selectStatus(statusFilterEl.value);
+    });
     categoryEl.addEventListener("change", render);
     locationEl.addEventListener("change", render);
 
@@ -400,6 +514,7 @@
     }
 
     allItems = payload.items || [];
+    userKerberos = (payload.kerberos || "").trim().toLowerCase();
     hideLoading();
 
     if (allItems.length === 0) {

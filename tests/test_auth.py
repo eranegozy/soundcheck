@@ -320,6 +320,22 @@ class FakeUserTest(unittest.TestCase):
         self.assertEqual([r["action"] for r in self.google.rows()],
                          ["checkout", "checkin", "checkout"])
 
+    def test_inventory_has_status_filter_fields(self):
+        client = self.client_for("alice:Alice A")
+        item = client.get("/api/inventory").json["items"][0]
+        self.assertIsNone(item["projected_return_iso"])
+
+        due = local_today() - timedelta(days=2)
+        google = FakeGoogle()
+        google.transactions.append(
+            ["mic1", "2026-01-01 10:00:00", "checkout", "Alice A", "alice",
+             due.isoformat()])
+        payload = self.client_for("alice:Alice A", google).get("/api/inventory").json
+        item = payload["items"][0]
+        self.assertEqual(payload["kerberos"], "alice")
+        self.assertEqual(item["projected_return_iso"], due.isoformat())
+        self.assertEqual((item["custody"], item["is_past_due"]), ("checked_out", True))
+
     def test_old_cancellations_without_a_name_still_load(self):
         google = FakeGoogle()
         day = (local_today() + timedelta(days=5)).isoformat()
