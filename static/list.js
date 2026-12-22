@@ -375,6 +375,11 @@
       const response = await fetch("/api/inventory", {
         headers: { Accept: "application/json" },
       });
+      if (response.status === 401) {
+        // Login expired: reloading the page goes through MIT login.
+        window.location.reload();
+        return;
+      }
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -382,6 +387,11 @@
     } catch (err) {
       showError(`Could not load inventory: ${err.message}`);
       return;
+    }
+
+    const adminMenu = document.getElementById("admin-menu");
+    if (adminMenu) {
+      adminMenu.hidden = !payload.is_admin;
     }
 
     if (payload.error) {

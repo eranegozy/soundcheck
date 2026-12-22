@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block title %}Signed out — Soundcheck{% endblock %}
+
+{% block content %}
+  <section class="account-page">
+    <h2>You’ve signed out of Soundcheck.</h2>
+    <p><a class="btn-primary btn-link" href="{{ url_for('login') }}">Sign in again</a></p>
+  </section>
+{% endblock %}

@@ -32,9 +32,10 @@ In Console → **APIs & Services → Library**, also enable **Google Drive API**
 
 ### 3. Create the spreadsheet, images folder, and GCS bucket
 
-1. Create a Google Sheet with two tabs:
+1. Create a Google Sheet with three tabs:
    - **Inventory** — columns listed in [Inventory columns](#inventory-columns). See [`data.example/inventory.csv`](data.example/inventory.csv) for a template.
    - **Transactions** — header row from [Transactions tab](#transactions-tab) (data rows can be empty at first).
+   - **Admins** — header row from [Admins tab](#admins-tab), with at least your own kerberos. The site cannot load without this tab.
 
 2. Create a Drive folder for **images** and upload the image files referenced by the inventory sheet (see [`data.example/images/`](data.example/images/)).
 
@@ -65,7 +66,7 @@ Redeploy:
 gcloud run deploy soundcheck --source . --allow-unauthenticated
 ```
 
-**Public access** — use `--allow-unauthenticated` on every deploy if the site should be open to browsers. If users see `Forbidden` / “request was not authenticated”, enable **Allow unauthenticated invocations** under Cloud Run → soundcheck → Security, or:
+**Public access** — use `--allow-unauthenticated` on every deploy. The app itself requires an MIT login; Cloud Run's own access control only supports Google accounts. If users see `Forbidden` / “request was not authenticated”, enable **Allow unauthenticated invocations** under Cloud Run → soundcheck → Security, or:
 
 ```bash
 gcloud run services add-iam-policy-binding soundcheck \
@@ -110,19 +111,32 @@ Console → Cloud Run → soundcheck → **Edit & deploy new revision → Variab
 | `GOOGLE_SHEET_RANGE` | no | Default `Inventory!A:J` |
 | `GOOGLE_TRANSACTIONS_RANGE` | no | Default `Transactions!A:K` |
 | `GCS_IMAGES_BASE_URL` | no | Custom base URL for images (e.g. Cloud CDN); default `https://storage.googleapis.com/{bucket}` |
-| `PUBLIC_BASE_URL` | no | Cloud Run URL or custom domain (for QR codes) |
+| `GOOGLE_ADMINS_RANGE` | no | Default `Admins!A:B` |
+| `PUBLIC_BASE_URL` | yes | Public address, `https://soundcheck.mit.edu`. Used for MIT login and QR codes; visitors on other addresses are redirected here |
+| `OIDC_CLIENT_ID` | yes | From MIT IS&T, see [MIT login](#7-mit-login-touchstone) |
+| `OIDC_CLIENT_SECRET` | yes | From MIT IS&T. Never commit it |
+| `OIDC_ISSUER` | no | Default `https://okta.mit.edu` |
+| `OIDC_KERBEROS_CLAIM` | no | Login field holding the kerberos username; default `preferred_username` |
 | `CONTACT_EMAIL` | no | Contact address shown in the footer; default `davisama@mit.edu` |
-| `SECRET_KEY` | no | Flask session secret (recommended in production) |
+| `SECRET_KEY` | yes | Long random value that signs login cookies. Changing it signs everyone out |
 
-Set `PUBLIC_BASE_URL` to the service URL from:
-
-```bash
-gcloud run services describe soundcheck --format='value(status.url)'
-```
+The app refuses to start if a required login variable is missing.
 
 Cloud Run uses Application Default Credentials automatically at runtime; no JSON keys.
 
-### 7. Local development access (optional)
+### 7. MIT login (Touchstone)
+
+Every page requires an MIT Kerberos login through Touchstone, which runs on Okta and uses OpenID Connect. Apps are registered by IS&T (`touchstone-support@mit.edu`), who provide the client ID and secret. The registered sign-in redirect URI must be exactly:
+
+```
+https://soundcheck.mit.edu/auth/callback
+```
+
+Logins last 30 days. Signing out ends the Soundcheck login only, not Touchstone.
+
+If a login fails with "MIT did not tell us your kerberos username", the Cloud Run log lists the field names MIT sent. Set `OIDC_KERBEROS_CLAIM` to the right one.
+
+### 8. Local development access (optional)
 
 To run the app on your machine, impersonate the same service account. An admin must grant **your** Google user **Service Account Token Creator** on that service account (service account → Permissions → Grant access, or):
 
@@ -160,13 +174,16 @@ export GCS_IMAGES_BUCKET=your-images-bucket-name
 export GOOGLE_SHEET_ID=your-spreadsheet-id
 export GOOGLE_SHEET_RANGE='Inventory!A:J'
 export GOOGLE_TRANSACTIONS_RANGE='Transactions!A:K'
+export DEV_FAKE_USER='kerberos:Full Name'
 ```
+
+MIT login does not work on `localhost`, so `DEV_FAKE_USER` signs you in as that person instead. Use a kerberos from the Admins tab to test as an admin. It only works with `flask --debug`, and the app refuses to start if it is set on Cloud Run. Actions still write to the sheet in `GOOGLE_SHEET_ID`, so use a copy for testing.
 
 Optional: put exports in a local `localenv.sh` (not committed) and `source localenv.sh` before running.
 
 ### Authenticate
 
-Use the Google account that was granted Token Creator in [step 7](#7-local-development-access-optional):
+Use the Google account that was granted Token Creator in [step 8](#8-local-development-access-optional):
 
 ```bash
 gcloud auth application-default login \
@@ -191,6 +208,12 @@ flask --app app run --debug
 
 Open http://127.0.0.1:5000/
 
+### Run the tests
+
+```bash
+python -m unittest discover tests
+```
+
 Inventory and transactions are cached after the first load. The inventory and item pages return immediately with a loading spinner and then fetch their data asynchronously, so the first request to a cold-started instance shows something right away. Images are served directly from GCS. After uploading or changing images in Drive, or editing the sheet externally, use **Admin → Refresh inventory** to sync images Drive → GCS and reload data.
 
 ---
@@ -203,7 +226,7 @@ After the initial setup, redeploy with:
 gcloud run deploy soundcheck --source . --allow-unauthenticated
 ```
 
-Keep `--allow-unauthenticated` if the service should remain publicly reachable.
+Keep `--allow-unauthenticated`; the app handles login itself.
 
 ---
 
@@ -213,6 +236,7 @@ Keep `--allow-unauthenticated` if the service should remain publicly reachable.
 Google Sheet
   Inventory tab                  # inventory rows
   Transactions tab               # append-only log for all items
+  Admins tab                     # who can use the Admin menu
 Google Drive images folder/
   {filename}                     # image uploads (source of truth)
 GCS bucket/
@@ -264,7 +288,7 @@ Timestamps use local wall time: `YYYY-MM-DD HH:MM:SS`. Dates use `YYYY-MM-DD`.
 | `item_id` | Item this row belongs to |
 | `timestamp` | Required on every row |
 | `action` | `checkout`, `checkin`, `change_condition`, `reserve`, `cancel_reservation` |
-| `name` | Person (borrower, actor, or reserver) when applicable |
+| `name` | Person who did the action, from their MIT login (blank on older cancellations) |
 | `kerberos` | Kerberos ID when `name` is set |
 | `projected_return_date` | Checkout only |
 | `condition` | `ok`, `component_missing`, or `broken` (checkin, change_condition) |
@@ -281,11 +305,20 @@ Timestamps use local wall time: `YYYY-MM-DD HH:MM:SS`. Dates use `YYYY-MM-DD`.
 
 Each transaction append writes **one row** via the Sheets API (`values.append`); the app does not rewrite the whole tab. Concurrent appends use per-item locks in the app (single-server).
 
+## Admins tab
+
+| Column | Description |
+|--------|-------------|
+| `kerberos` | Kerberos ID of an admin |
+| `name` | For people reading the sheet; not used by the app |
+
+The list is read with the other tabs and kept in memory. After changing it, redeploy or have an existing admin run **Admin → Refresh inventory**.
+
 ## Using the app
 
-**Item operations** — Open an item from the inventory list to check out, check in, change condition, reserve, or cancel a reservation. Each action appends a row to the Transactions tab.
+**Item operations** — Open an item from the inventory list to check out, check in, change condition, reserve, or cancel a reservation. Each action appends a row to the Transactions tab with the name and kerberos of whoever is logged in. Anyone can check in an item or cancel a reservation.
 
-**Admin** (inventory page → Admin menu):
+**Admin** (inventory page → Admin menu, shown only to people in the [Admins tab](#admins-tab)):
 
 - **Refresh inventory** — sync images from Drive to GCS, reload both sheet tabs, and update image URLs (use after external sheet or image changes). Only images whose Drive source changed are re-processed, so refreshes are fast when most images are unchanged. Progress streams to a live progress bar in the browser instead of blocking on a single request.
 - **Print QR codes** — print 1.5″ × 1.5″ stickers (name, location, components, QR link). Items are listed newest-first.

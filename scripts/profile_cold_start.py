@@ -32,6 +32,9 @@ def ms(seconds: float) -> str:
 
 def main() -> None:
     load_localenv()
+    # The app requires a login setup to start; use the local fake user.
+    os.environ["FLASK_DEBUG"] = "1"
+    os.environ.setdefault("DEV_FAKE_USER", "profiler:Profiler")
     marks: list[tuple[str, float]] = []
     start = time.perf_counter()
 

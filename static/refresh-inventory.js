@@ -32,6 +32,11 @@ async function runRefresh(url) {
     return;
   }
 
+  if (response.status === 401) {
+    // Login expired: reloading the page goes through MIT login.
+    window.location.reload();
+    return;
+  }
   if (!response.ok || !response.body) {
     fail(`Request failed (HTTP ${response.status}).`);
     return;

@@ -1,3 +1,4 @@
+import functools
 import json
 import os
 from datetime import date
@@ -7,6 +8,7 @@ from flask import (
     Response,
     abort,
     flash,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -14,13 +16,16 @@ from flask import (
     url_for,
 )
 
+from auth import init_auth
 from inventory import InventoryError
 from repository import get_repository
 from stickers import sticker_payload
 from storage import StorageError
 from transactions import (
+    CONDITIONS,
     ItemState,
     TransactionError,
+    condition_label,
     empty_transaction_row,
     generate_reservation_id,
     history_for_display,
@@ -32,12 +37,10 @@ from transactions import (
     validate_checkin,
     validate_checkout,
     validate_reserve,
-    CONDITIONS,
-    condition_label,
 )
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-key")
+init_auth(app)
 
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "davisama@mit.edu")
 
@@ -54,6 +57,26 @@ def add_noindex_header(response):
 
 
 repo = get_repository()
+
+
+def _is_admin(kerberos: str) -> bool:
+    try:
+        return repo.is_admin(kerberos)
+    except (InventoryError, TransactionError, StorageError):
+        # Unreadable sheet: nobody can be confirmed as an admin.
+        app.logger.exception("Could not read the admin list")
+        return False
+
+
+def require_admin(view):
+    @functools.wraps(view)
+    def wrapped(*args, **kwargs):
+        if not _is_admin(g.user["kerberos"]):
+            abort(403)
+        return view(*args, **kwargs)
+
+    return wrapped
+
 
 CONDITION_CHOICES = [
     ("ok", condition_label("ok")),
@@ -121,9 +144,21 @@ def api_inventory():
         states = repo.load_all_item_states(on_date)
         items = [enrich_item(item, on_date, states) for item in inventory]
     except (InventoryError, TransactionError, StorageError) as e:
-        return jsonify({"items": [], "error": str(e)})
+        return jsonify(
+            {
+                "items": [],
+                "error": str(e),
+                "is_admin": _is_admin(g.user["kerberos"]),
+            }
+        )
 
-    return jsonify({"items": items, "error": None})
+    return jsonify(
+        {
+            "items": items,
+            "error": None,
+            "is_admin": _is_admin(g.user["kerberos"]),
+        }
+    )
 
 
 @app.route("/items/<item_id>")
@@ -153,25 +188,23 @@ def item_fragment(item_id: str):
 @app.post("/items/<item_id>/checkout")
 def checkout(item_id: str):
     _require_item(item_id)
-    name = request.form.get("name", "").strip()
-    kerberos = request.form.get("kerberos", "").strip()
     return_date_raw = request.form.get("projected_return_date", "").strip()
 
     try:
-        if not name or not kerberos or not return_date_raw:
-            raise TransactionError("Name, kerberos, and projected return date are required.")
+        if not return_date_raw:
+            raise TransactionError("Projected return date is required.")
         projected_return = parse_date(return_date_raw, "projected_return_date")
         on_date = date.today()
         state = repo.load_item_state(item_id, on_date)
-        validate_checkout(state, projected_return, on_date, kerberos)
+        validate_checkout(state, projected_return, on_date, g.user["kerberos"])
 
         row = empty_transaction_row()
         row.update(
             {
                 "timestamp": local_timestamp(),
                 "action": "checkout",
-                "name": name,
-                "kerberos": kerberos,
+                "name": g.user["name"],
+                "kerberos": g.user["kerberos"],
                 "projected_return_date": projected_return.isoformat(),
             }
         )
@@ -186,16 +219,14 @@ def checkout(item_id: str):
 @app.post("/items/<item_id>/checkin")
 def checkin(item_id: str):
     _require_item(item_id)
-    name = request.form.get("name", "").strip()
-    kerberos = request.form.get("kerberos", "").strip()
     condition = request.form.get("condition", "").strip()
     description = request.form.get("condition_description", "").strip()
     if condition == "ok":
         description = ""
 
     try:
-        if not name or not kerberos or not condition:
-            raise TransactionError("Name, kerberos, and condition are required.")
+        if not condition:
+            raise TransactionError("Condition is required.")
         if condition not in CONDITIONS:
             raise TransactionError(f"Invalid condition: {condition!r}")
         if condition != "ok" and not description:
@@ -211,8 +242,8 @@ def checkin(item_id: str):
             {
                 "timestamp": local_timestamp(),
                 "action": "checkin",
-                "name": name,
-                "kerberos": kerberos,
+                "name": g.user["name"],
+                "kerberos": g.user["kerberos"],
                 "condition": condition,
                 "condition_description": description,
             }
@@ -228,16 +259,14 @@ def checkin(item_id: str):
 @app.post("/items/<item_id>/change-condition")
 def change_condition(item_id: str):
     _require_item(item_id)
-    name = request.form.get("name", "").strip()
-    kerberos = request.form.get("kerberos", "").strip()
     condition = request.form.get("condition", "").strip()
     description = request.form.get("condition_description", "").strip()
     if condition == "ok":
         description = ""
 
     try:
-        if not name or not kerberos or not condition:
-            raise TransactionError("Name, kerberos, and condition are required.")
+        if not condition:
+            raise TransactionError("Condition is required.")
         if condition not in CONDITIONS:
             raise TransactionError(f"Invalid condition: {condition!r}")
         if condition != "ok" and not description:
@@ -250,8 +279,8 @@ def change_condition(item_id: str):
             {
                 "timestamp": local_timestamp(),
                 "action": "change_condition",
-                "name": name,
-                "kerberos": kerberos,
+                "name": g.user["name"],
+                "kerberos": g.user["kerberos"],
                 "condition": condition,
                 "condition_description": description,
             }
@@ -267,16 +296,12 @@ def change_condition(item_id: str):
 @app.post("/items/<item_id>/reserve")
 def reserve(item_id: str):
     _require_item(item_id)
-    name = request.form.get("name", "").strip()
-    kerberos = request.form.get("kerberos", "").strip()
     start_raw = request.form.get("reserve_start", "").strip()
     end_raw = request.form.get("reserve_end", "").strip()
 
     try:
-        if not name or not kerberos or not start_raw or not end_raw:
-            raise TransactionError(
-                "Name, kerberos, and reservation dates are required."
-            )
+        if not start_raw or not end_raw:
+            raise TransactionError("Reservation dates are required.")
         reserve_start = parse_date(start_raw, "reserve_start")
         reserve_end = parse_date(end_raw, "reserve_end")
         if reserve_start > reserve_end:
@@ -291,8 +316,8 @@ def reserve(item_id: str):
             {
                 "timestamp": local_timestamp(),
                 "action": "reserve",
-                "name": name,
-                "kerberos": kerberos,
+                "name": g.user["name"],
+                "kerberos": g.user["kerberos"],
                 "reservation_id": reservation_id,
                 "reserve_start": reserve_start.isoformat(),
                 "reserve_end": reserve_end.isoformat(),
@@ -322,6 +347,8 @@ def cancel_reservation(item_id: str):
             {
                 "timestamp": local_timestamp(),
                 "action": "cancel_reservation",
+                "name": g.user["name"],
+                "kerberos": g.user["kerberos"],
                 "reservation_id": reservation_id,
             }
         )
@@ -334,6 +361,7 @@ def cancel_reservation(item_id: str):
 
 
 @app.post("/admin/refresh-inventory")
+@require_admin
 def admin_refresh_inventory():
     def generate():
         try:
@@ -349,6 +377,7 @@ def admin_refresh_inventory():
 
 
 @app.route("/admin/print-qr")
+@require_admin
 def admin_print_qr():
     try:
         items = list(reversed(repo.load_inventory()))

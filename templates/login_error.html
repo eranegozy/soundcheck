@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Could not sign in — Soundcheck{% endblock %}
+
+{% block content %}
+  <section class="account-page">
+    <h2>Could not sign in</h2>
+    <p>{{ error }}</p>
+    <p><a class="btn-primary btn-link" href="{{ retry_url }}">Try again</a></p>
+  </section>
+{% endblock %}

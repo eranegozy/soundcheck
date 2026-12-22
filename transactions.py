@@ -177,7 +177,11 @@ def transaction_detail(row: dict[str, str]) -> str:
             f"{row['reserve_start']} to {row['reserve_end']}, id {row['reservation_id']}"
         )
     if action == "cancel_reservation":
-        return f"Reservation {row['reservation_id']}"
+        text = f"Reservation {row['reservation_id']}"
+        # Rows from before logins were required do not say who cancelled.
+        if row["kerberos"]:
+            text = f"{row['name']} ({row['kerberos']}), {text[0].lower()}{text[1:]}"
+        return text
     return ""
 
 

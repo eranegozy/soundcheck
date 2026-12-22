@@ -60,8 +60,54 @@ body {
   width: auto;
 }
 
+.site-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 0.75rem;
+  font-size: 0.8125rem;
+  color: #cbd5e1;
+}
+
+.site-user form {
+  margin: 0;
+}
+
+.site-user-sign-out {
+  font: inherit;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: #f8fafc;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.account-page {
+  padding: 1.5rem;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+}
+
+.account-page h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .admin-menu {
   position: relative;
+}
+
+.admin-menu[hidden] {
+  display: none;
 }
 
 .admin-menu-trigger {
@@ -1210,6 +1256,21 @@ body {
 
   .site-header h1 {
     font-size: 1rem;
+  }
+
+  /* A full-width line of its own, under the title. */
+  .site-header-end {
+    display: contents;
+  }
+
+  .site-header-actions {
+    margin-left: auto;
+  }
+
+  .site-user {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-between;
   }
 
   .site-main {

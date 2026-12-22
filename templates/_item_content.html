@@ -182,14 +182,6 @@
               hidden
             >
               <label>
-                Name
-                <input type="text" name="name" autocomplete="name" required />
-              </label>
-              <label>
-                Kerberos
-                <input type="text" name="kerberos" required />
-              </label>
-              <label>
                 Projected return
                 <input type="date" name="projected_return_date" required />
               </label>
@@ -208,20 +200,6 @@
               data-form-type="checkin"
               hidden
             >
-              <label>
-                Name
-                <input
-                  type="text"
-                  name="name"
-                  value="{{ status.borrower_name or '' }}"
-                  autocomplete="name"
-                  required
-                />
-              </label>
-              <label>
-                Kerberos
-                <input type="text" name="kerberos" value="{{ status.borrower_kerberos or '' }}" required />
-              </label>
               <label>
                 Condition
                 <select name="condition" required>
@@ -255,14 +233,6 @@
             hidden
           >
             <label>
-              Name
-              <input type="text" name="name" autocomplete="name" required />
-            </label>
-            <label>
-              Kerberos
-              <input type="text" name="kerberos" required />
-            </label>
-            <label>
               Condition
               <select name="condition" required>
                 {% for value, label in condition_choices %}
@@ -294,14 +264,6 @@
             data-form-type="reserve"
             hidden
           >
-            <label>
-              Name
-              <input type="text" name="name" autocomplete="name" required />
-            </label>
-            <label>
-              Kerberos
-              <input type="text" name="kerberos" required />
-            </label>
             <label>
               Start
               <input type="date" name="reserve_start" required />

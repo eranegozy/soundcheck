@@ -1,10 +1,12 @@
 """Soundcheck data access: domain logic over Google storage."""
 
+import logging
 import os
 import threading
 from collections.abc import Iterator
 from datetime import date, datetime, timezone
 
+from auth import normalize_kerberos
 from imaging import PROCESSOR_VERSION, optimize_image
 from inventory import apply_image_urls, parse_inventory_rows
 from storage import GcsStorage, GoogleStorage, StorageError
@@ -14,11 +16,13 @@ from transactions import (
     TransactionError,
     apply_action_to_state,
     parse_transaction_rows,
-    replay_all_items,
     replay_actions,
+    replay_all_items,
     row_to_sheet_values,
     validate_and_normalize_row,
 )
+
+logger = logging.getLogger(__name__)
 
 _repository: "SoundcheckRepository | None" = None
 
@@ -28,6 +32,26 @@ def _normalize_drive_id(value: str) -> str:
     if "/folders/" in value:
         return value.split("/folders/", 1)[1].split("/")[0].split("?")[0]
     return value
+
+
+def _parse_admin_rows(values: list[list[str]]) -> frozenset[str]:
+    """Return the kerberos names listed in the Admins tab."""
+    headers = [header.strip().lower() for header in values[0]] if values else []
+    admins: set[str] = set()
+    if "kerberos" in headers:
+        column = headers.index("kerberos")
+        for line_number, row in enumerate(values[1:], start=2):
+            raw = row[column].strip() if column < len(row) else ""
+            if not raw:
+                continue
+            kerberos = normalize_kerberos(raw)
+            if kerberos is None:
+                logger.warning("Admins tab line %d is not a kerberos", line_number)
+                continue
+            admins.add(kerberos)
+    if not admins:
+        logger.warning("Admins tab lists no admins; nobody can use /admin pages")
+    return frozenset(admins)
 
 
 def _needs_upload(drive_file: dict, gcs_object: dict[str, str] | None) -> bool:
@@ -62,6 +86,7 @@ class SoundcheckRepository:
         sheet_id: str,
         sheet_range: str,
         transactions_range: str,
+        admins_range: str,
     ) -> None:
         self._google = google
         self._gcs = gcs
@@ -71,8 +96,10 @@ class SoundcheckRepository:
         self._sheet_id = sheet_id
         self._sheet_range = sheet_range
         self._transactions_range = transactions_range
+        self._admins_range = admins_range
 
         self._lock = threading.Lock()
+        self._admins: frozenset[str] | None = None
         self._inventory: list[dict] | None = None
         self._items_by_id: dict[str, dict] = {}
         self._transaction_rows: list[dict[str, str]] | None = None
@@ -96,6 +123,7 @@ class SoundcheckRepository:
         transactions_range = os.environ.get(
             "GOOGLE_TRANSACTIONS_RANGE", "Transactions!A:K"
         ).strip()
+        admins_range = os.environ.get("GOOGLE_ADMINS_RANGE", "Admins!A:B").strip()
 
         missing = [
             name
@@ -120,6 +148,7 @@ class SoundcheckRepository:
             sheet_id=sheet_id,
             sheet_range=sheet_range or "Inventory!A:J",
             transactions_range=transactions_range or "Transactions!A:K",
+            admins_range=admins_range or "Admins!A:B",
         )
 
     def _load_images_version_from_gcs(self) -> str:
@@ -198,10 +227,15 @@ class SoundcheckRepository:
         }
 
     def _fetch_all(self) -> list[dict]:
-        inventory_values, transaction_values = self._google.batch_get_sheet_values(
-            self._sheet_id,
-            [self._sheet_range, self._transactions_range],
+        inventory_values, transaction_values, admin_values = (
+            self._google.batch_get_sheet_values(
+                self._sheet_id,
+                [self._sheet_range, self._transactions_range, self._admins_range],
+            )
         )
+
+        # Set first, so admins can still refresh when the other tabs are invalid.
+        self._admins = _parse_admin_rows(admin_values)
 
         items = parse_inventory_rows(inventory_values)
         apply_image_urls(items, self._images_base_url, self._get_images_version())
@@ -256,6 +290,7 @@ class SoundcheckRepository:
             }
 
     def _reset_caches(self) -> None:
+        self._admins = None
         self._inventory = None
         self._items_by_id = {}
         self._transaction_rows = None
@@ -271,6 +306,13 @@ class SoundcheckRepository:
                 lock = threading.Lock()
                 self._transaction_locks[item_id] = lock
             return lock
+
+    def is_admin(self, kerberos: str) -> bool:
+        with self._lock:
+            if self._admins is None:
+                self._fetch_all()
+            assert self._admins is not None
+            return kerberos in self._admins
 
     def get_item(self, item_id: str) -> dict | None:
         with self._lock:
