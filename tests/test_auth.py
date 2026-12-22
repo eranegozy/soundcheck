@@ -301,6 +301,25 @@ class FakeUserTest(unittest.TestCase):
         page = client.get("/items/mic1/fragment").text
         self.assertIn(f"Carol C (carol), reservation {reservation_id}", page)
 
+    def test_checkout_is_limited_to_30_days(self):
+        client = self.client_for("alice:Alice A")
+        today = local_today()
+        latest = (today + timedelta(days=30)).isoformat()
+        self.assertIn(f'max="{latest}"', client.get("/items/mic1/fragment").text)
+
+        def checkout(days):
+            client.post("/items/mic1/checkout", data={
+                "projected_return_date": (today + timedelta(days=days)).isoformat()})
+
+        checkout(31)
+        self.assertIn("at most 30 days", client.get("/items/mic1/fragment").text)
+        self.assertEqual(self.google.rows(), [])
+        checkout(30)
+        client.post("/items/mic1/checkin", data={"condition": "ok"})
+        checkout(30)
+        self.assertEqual([r["action"] for r in self.google.rows()],
+                         ["checkout", "checkin", "checkout"])
+
     def test_old_cancellations_without_a_name_still_load(self):
         google = FakeGoogle()
         day = (local_today() + timedelta(days=5)).isoformat()

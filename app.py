@@ -23,6 +23,7 @@ from stickers import sticker_payload
 from storage import StorageError
 from transactions import (
     CONDITIONS,
+    MAX_CHECKOUT_DAYS,
     ItemState,
     TransactionError,
     condition_label,
@@ -31,6 +32,7 @@ from transactions import (
     history_for_display,
     item_capabilities,
     item_state_dict,
+    latest_return_date,
     local_today,
     parse_date,
     utc_timestamp,
@@ -124,6 +126,9 @@ def _render_item_content(item_id: str, on_date: date):
         capabilities=item_capabilities(state, on_date),
         history=history_for_display(transactions),
         condition_choices=CONDITION_CHOICES,
+        max_checkout_days=MAX_CHECKOUT_DAYS,
+        min_return_date=on_date.isoformat(),
+        max_return_date=latest_return_date(on_date).isoformat(),
     )
 
 

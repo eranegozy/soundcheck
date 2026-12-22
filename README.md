@@ -302,6 +302,7 @@ Timestamps are stored in UTC as `YYYY-MM-DD HH:MM:SS`; the item page shows them 
 - **Custody:** `checkout` checks out; `checkin` returns to available.
 - **Condition:** Updated on `checkin` and `change_condition` (allowed while checked out).
 - **Reservations:** `reserve` adds; `cancel_reservation` removes. Only reservations with `reserve_end` on or after today are active (past reservations are ignored). Checkout is allowed during your own reservation (matching kerberos), but the checkout period (today through projected return) cannot overlap any other active reservation.
+- **Checkout limit:** the projected return can be at most 30 days after today (`MAX_CHECKOUT_DAYS` in `transactions.py`). To keep an item longer, check it in and then out again.
 
 Each transaction append writes **one row** via the Sheets API (`values.append`); the app does not rewrite the whole tab. Concurrent appends use per-item locks in the app (single-server).
 

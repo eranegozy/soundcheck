@@ -182,8 +182,14 @@
               hidden
             >
               <label>
-                Projected return
-                <input type="date" name="projected_return_date" required />
+                Projected return ({{ max_checkout_days }} days max)
+                <input
+                  type="date"
+                  name="projected_return_date"
+                  min="{{ min_return_date }}"
+                  max="{{ max_return_date }}"
+                  required
+                />
               </label>
               <div class="operation-form-actions">
                 <button type="submit" class="btn-primary">Check out</button>

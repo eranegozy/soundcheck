@@ -2,12 +2,13 @@
 
 import secrets
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 DATE_FORMAT = "%Y-%m-%d"
 DISPLAY_TIMEZONE = ZoneInfo("America/New_York")
+MAX_CHECKOUT_DAYS = 30
 
 ACTIONS = frozenset(
     {
@@ -444,6 +445,10 @@ def _kerberos_matches(stored: str, provided: str) -> bool:
     return stored.strip().lower() == provided.strip().lower()
 
 
+def latest_return_date(on_date: date) -> date:
+    return on_date + timedelta(days=MAX_CHECKOUT_DAYS)
+
+
 def validate_checkout(
     state: ItemState,
     projected_return: date,
@@ -455,6 +460,14 @@ def validate_checkout(
 
     if projected_return < on_date:
         raise TransactionError("Projected return date must be on or after today.")
+
+    latest = latest_return_date(on_date)
+    if projected_return > latest:
+        raise TransactionError(
+            f"Items can be checked out for at most {MAX_CHECKOUT_DAYS} days "
+            f"(return by {format_display_date(latest)}). To keep an item longer, "
+            "check it in and then check it out again."
+        )
 
     for reservation in state.reservations.values():
         if not dates_overlap(
