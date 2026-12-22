@@ -2,10 +2,12 @@
 
 import secrets
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 DATE_FORMAT = "%Y-%m-%d"
+DISPLAY_TIMEZONE = ZoneInfo("America/New_York")
 
 ACTIONS = frozenset(
     {
@@ -59,13 +61,23 @@ class ItemState:
     reservations: dict[str, Reservation] = field(default_factory=dict)
 
 
-def local_timestamp(when: datetime | None = None) -> str:
-    moment = when or datetime.now()
-    return moment.strftime(TIMESTAMP_FORMAT)
+def utc_timestamp() -> str:
+    return datetime.now(timezone.utc).strftime(TIMESTAMP_FORMAT)
+
+
+def local_today() -> date:
+    """Today's date in local (MIT) time, whatever the server's timezone."""
+    return datetime.now(DISPLAY_TIMEZONE).date()
 
 
 def parse_timestamp(value: str) -> datetime:
     return datetime.strptime(value.strip(), TIMESTAMP_FORMAT)
+
+
+def format_local_timestamp(value: str) -> str:
+    """Convert a stored UTC timestamp to local (MIT) time for display."""
+    moment = parse_timestamp(value).replace(tzinfo=timezone.utc)
+    return moment.astimezone(DISPLAY_TIMEZONE).strftime(TIMESTAMP_FORMAT)
 
 
 def parse_date(value: str, field_name: str) -> date:
@@ -188,7 +200,7 @@ def transaction_detail(row: dict[str, str]) -> str:
 def history_for_display(rows: list[dict[str, str]]) -> list[dict[str, str]]:
     return [
         {
-            "timestamp": row["timestamp"],
+            "timestamp": format_local_timestamp(row["timestamp"]),
             "action": row["action"],
             "action_label": ACTION_LABELS.get(row["action"], row["action"]),
             "detail": transaction_detail(row),
@@ -198,7 +210,7 @@ def history_for_display(rows: list[dict[str, str]]) -> list[dict[str, str]]:
 
 
 def generate_reservation_id(when: datetime | None = None) -> str:
-    moment = when or datetime.now()
+    moment = when or datetime.now(DISPLAY_TIMEZONE)
     suffix = secrets.token_hex(3)
     return f"res-{moment.strftime('%Y%m%d')}-{suffix}"
 

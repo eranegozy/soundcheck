@@ -281,7 +281,7 @@ Every column must be present in the header. All columns require a non-empty valu
 
 All items share one append-only log on the **Transactions** tab. Rows are appended at the bottom in chronological order; per-item history is shown oldest first on the item page.
 
-Timestamps use local wall time: `YYYY-MM-DD HH:MM:SS`. Dates use `YYYY-MM-DD`.
+Timestamps are stored in UTC as `YYYY-MM-DD HH:MM:SS`; the item page shows them in US Eastern time. Dates use `YYYY-MM-DD`, and "today" is the US Eastern date.
 
 | Column | Description |
 |--------|-------------|

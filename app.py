@@ -31,8 +31,9 @@ from transactions import (
     history_for_display,
     item_capabilities,
     item_state_dict,
-    local_timestamp,
+    local_today,
     parse_date,
+    utc_timestamp,
     validate_cancel_reservation,
     validate_checkin,
     validate_checkout,
@@ -139,7 +140,7 @@ def index():
 @app.get("/api/inventory")
 def api_inventory():
     try:
-        on_date = date.today()
+        on_date = local_today()
         inventory = repo.load_inventory()
         states = repo.load_all_item_states(on_date)
         items = [enrich_item(item, on_date, states) for item in inventory]
@@ -169,7 +170,7 @@ def item_detail(item_id: str):
 @app.get("/items/<item_id>/fragment")
 def item_fragment(item_id: str):
     try:
-        return _render_item_content(item_id, date.today())
+        return _render_item_content(item_id, local_today())
     except InventoryError as e:
         return render_template("_item_content.html", item=None, error=str(e)), 200
     except (TransactionError, StorageError) as e:
@@ -194,14 +195,14 @@ def checkout(item_id: str):
         if not return_date_raw:
             raise TransactionError("Projected return date is required.")
         projected_return = parse_date(return_date_raw, "projected_return_date")
-        on_date = date.today()
+        on_date = local_today()
         state = repo.load_item_state(item_id, on_date)
         validate_checkout(state, projected_return, on_date, g.user["kerberos"])
 
         row = empty_transaction_row()
         row.update(
             {
-                "timestamp": local_timestamp(),
+                "timestamp": utc_timestamp(),
                 "action": "checkout",
                 "name": g.user["name"],
                 "kerberos": g.user["kerberos"],
@@ -234,13 +235,13 @@ def checkin(item_id: str):
                 "Condition notes are required when condition is not OK."
             )
 
-        state = repo.load_item_state(item_id, date.today())
+        state = repo.load_item_state(item_id, local_today())
         validate_checkin(state)
 
         row = empty_transaction_row()
         row.update(
             {
-                "timestamp": local_timestamp(),
+                "timestamp": utc_timestamp(),
                 "action": "checkin",
                 "name": g.user["name"],
                 "kerberos": g.user["kerberos"],
@@ -277,7 +278,7 @@ def change_condition(item_id: str):
         row = empty_transaction_row()
         row.update(
             {
-                "timestamp": local_timestamp(),
+                "timestamp": utc_timestamp(),
                 "action": "change_condition",
                 "name": g.user["name"],
                 "kerberos": g.user["kerberos"],
@@ -307,14 +308,14 @@ def reserve(item_id: str):
         if reserve_start > reserve_end:
             raise TransactionError("Reserve start must be on or before reserve end.")
 
-        state = repo.load_item_state(item_id, date.today())
+        state = repo.load_item_state(item_id, local_today())
         validate_reserve(state, reserve_start, reserve_end)
 
         reservation_id = generate_reservation_id()
         row = empty_transaction_row()
         row.update(
             {
-                "timestamp": local_timestamp(),
+                "timestamp": utc_timestamp(),
                 "action": "reserve",
                 "name": g.user["name"],
                 "kerberos": g.user["kerberos"],
@@ -339,13 +340,13 @@ def cancel_reservation(item_id: str):
     try:
         if not reservation_id:
             raise TransactionError("Reservation id is required.")
-        state = repo.load_item_state(item_id, date.today())
+        state = repo.load_item_state(item_id, local_today())
         validate_cancel_reservation(state, reservation_id)
 
         row = empty_transaction_row()
         row.update(
             {
-                "timestamp": local_timestamp(),
+                "timestamp": utc_timestamp(),
                 "action": "cancel_reservation",
                 "name": g.user["name"],
                 "kerberos": g.user["kerberos"],

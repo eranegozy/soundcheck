@@ -8,7 +8,7 @@ import os
 import sys
 import time
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
@@ -18,6 +18,8 @@ from joserfc import jwt
 from joserfc.jwk import RSAKey
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from transactions import local_today
 
 ISSUER = "https://okta.mit.edu"
 SITE = "https://soundcheck.mit.edu"
@@ -268,7 +270,7 @@ class FakeUserTest(unittest.TestCase):
 
     def test_actions_record_the_logged_in_user(self):
         client = self.client_for("alice:Alice A")
-        today = date.today()
+        today = local_today()
         fake = {"name": "Mallory", "kerberos": "mallory"}
         client.post("/items/mic1/checkout", data=fake | {
             "projected_return_date": (today + timedelta(days=1)).isoformat()})
@@ -301,7 +303,7 @@ class FakeUserTest(unittest.TestCase):
 
     def test_old_cancellations_without_a_name_still_load(self):
         google = FakeGoogle()
-        day = (date.today() + timedelta(days=5)).isoformat()
+        day = (local_today() + timedelta(days=5)).isoformat()
         google.transactions += [
             ["mic1", "2026-01-01 10:00:00", "reserve", "A", "a", "", "", "",
              "res-1", day, day],
@@ -348,6 +350,24 @@ class StartupTest(unittest.TestCase):
         for label, env in cases.items():
             with self.subTest(label), self.assertRaises(RuntimeError):
                 load_app(env)
+
+
+class TimestampTests(unittest.TestCase):
+    def test_history_shows_eastern_time(self):
+        from transactions import format_local_timestamp
+
+        for stored, shown in (
+            ("2026-01-15 02:30:00", "2026-01-14 21:30:00"),  # EST
+            ("2026-07-15 02:30:00", "2026-07-14 22:30:00"),  # EDT
+        ):
+            self.assertEqual(format_local_timestamp(stored), shown)
+
+    def test_today_is_eastern_date(self):
+        # 9:30 pm on Jan 14 in Boston, already Jan 15 in UTC.
+        now = datetime(2026, 1, 15, 2, 30, tzinfo=timezone.utc)
+        with mock.patch("transactions.datetime") as fake:
+            fake.now.side_effect = now.astimezone
+            self.assertEqual(local_today(), date(2026, 1, 14))
 
 
 if __name__ == "__main__":

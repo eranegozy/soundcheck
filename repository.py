@@ -15,6 +15,7 @@ from transactions import (
     ItemState,
     TransactionError,
     apply_action_to_state,
+    local_today,
     parse_transaction_rows,
     replay_actions,
     replay_all_items,
@@ -352,7 +353,7 @@ class SoundcheckRepository:
             sheet_row = {**row, "item_id": item_id}
             try:
                 normalized = validate_and_normalize_row(sheet_row)
-                replay_actions(existing + [normalized], date.today())
+                replay_actions(existing + [normalized], local_today())
             except TransactionError as exc:
                 raise StorageError(f"Invalid transaction row for {item_id}") from exc
 
