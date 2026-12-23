@@ -15,4 +15,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Run the web service on container startup using gunicorn.
 # Bind to $PORT and set workers (adjust based on your CPU allocation)
-CMD exec gunicorn --bind :$PORT --workers 1 --threads 4 --timeout 0 app:app
+CMD exec gunicorn --bind :$PORT --workers 1 --threads 4 --timeout 0 --chdir src app:app

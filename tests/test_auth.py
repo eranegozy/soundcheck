@@ -17,7 +17,7 @@ import requests
 from joserfc import jwt
 from joserfc.jwk import RSAKey
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from transactions import local_today
 

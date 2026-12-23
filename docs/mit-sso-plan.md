@@ -53,9 +53,9 @@ New Cloud Run environment variables, added alongside the existing ones:
 | `OIDC_KERBEROS_CLAIM` | no | Default `preferred_username` |
 | `GOOGLE_ADMINS_RANGE` | no | Default `Admins!A:B` |
 
-**`PUBLIC_BASE_URL`:** today it is optional. If unset, the app uses whatever address the visitor's request came in on ([app.py:75](../app.py)). That is fine for QR codes but not for login, because Okta accepts only the one registered callback address. Someone arriving through the `*.run.app` address would be refused. So set it explicitly, build the callback from it, and redirect page requests on any other hostname to it before login starts.
+**`PUBLIC_BASE_URL`:** today it is optional. If unset, the app uses whatever address the visitor's request came in on ([app.py:75](../src/app.py)). That is fine for QR codes but not for login, because Okta accepts only the one registered callback address. Someone arriving through the `*.run.app` address would be refused. So set it explicitly, build the callback from it, and redirect page requests on any other hostname to it before login starts.
 
-**`SECRET_KEY`** is already set on Cloud Run. Make the app refuse to start without it outside debug mode, instead of falling back to `"dev-secret-key"` ([app.py:40](../app.py)). With that fallback, anyone could forge a login session.
+**`SECRET_KEY`** is already set on Cloud Run. Make the app refuse to start without it outside debug mode, instead of falling back to `"dev-secret-key"` ([app.py:40](../src/app.py)). With that fallback, anyone could forge a login session.
 
 New dependencies: `Authlib` and `requests`.
 

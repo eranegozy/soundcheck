@@ -42,7 +42,11 @@ from transactions import (
     validate_reserve,
 )
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder="../templates",
+    static_folder="../static",
+)
 init_auth(app)
 
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "davisama@mit.edu")

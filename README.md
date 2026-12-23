@@ -203,7 +203,7 @@ A `403` with `ACCESS_TOKEN_SCOPE_INSUFFICIENT` means re-run the login command wi
 
 ```bash
 conda activate soundcheck
-flask --app app run --debug
+flask --app src/app run --debug
 ```
 
 Open http://127.0.0.1:5000/
@@ -302,7 +302,7 @@ Timestamps are stored in UTC as `YYYY-MM-DD HH:MM:SS`; the item page shows them 
 - **Custody:** `checkout` checks out; `checkin` returns to available.
 - **Condition:** Updated on `checkin` and `change_condition` (allowed while checked out).
 - **Reservations:** `reserve` adds; `cancel_reservation` removes. Only reservations with `reserve_end` on or after today are active (past reservations are ignored). Checkout is allowed during your own reservation (matching kerberos), but the checkout period (today through projected return) cannot overlap any other active reservation.
-- **Checkout limit:** the projected return can be at most 30 days after today (`MAX_CHECKOUT_DAYS` in `transactions.py`). To keep an item longer, check it in and then out again.
+- **Checkout limit:** the projected return can be at most 30 days after today (`MAX_CHECKOUT_DAYS` in [`transactions.py`](src/transactions.py)). To keep an item longer, check it in and then out again.
 
 Each transaction append writes **one row** via the Sheets API (`values.append`); the app does not rewrite the whole tab. Concurrent appends use per-item locks in the app (single-server).
 
@@ -338,4 +338,4 @@ On **Admin → Refresh inventory**, each image is downscaled and recompressed be
 - JPEGs re-encoded at quality 80; PNGs re-optimized. The original format and filename are preserved, so the sheet `image` column and public URLs never change.
 - Formats Pillow cannot process (e.g. SVG) and any result that would be larger than the original are uploaded unchanged.
 
-To decide what to re-upload, the app compares the Drive file's MD5 against the source MD5 recorded on the GCS object's metadata (not the recompressed bytes), skipping images whose Drive source is unchanged. Bumping `PROCESSOR_VERSION` in [`imaging.py`](imaging.py) forces every image to be reprocessed on the next refresh.
+To decide what to re-upload, the app compares the Drive file's MD5 against the source MD5 recorded on the GCS object's metadata (not the recompressed bytes), skipping images whose Drive source is unchanged. Bumping `PROCESSOR_VERSION` in [`imaging.py`](src/imaging.py) forces every image to be reprocessed on the next refresh.
